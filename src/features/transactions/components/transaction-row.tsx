@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/useI18n";
 import type { Transaction } from "@/types";
+import { SignedAmount } from "@/components/signed-amount";
 
 interface TransactionRowProps {
   tx: Transaction;
@@ -13,7 +14,7 @@ interface TransactionRowProps {
 }
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDelete, isDeleting }) => {
-  const { t, formatCurrency } = useI18n();
+  const { t } = useI18n();
 
   return (
     <div
@@ -22,7 +23,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
       className="flex items-center justify-between py-3 px-3 gap-3 cursor-pointer hover:bg-muted/40 transition-colors group"
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-muted">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/40 bg-white/30 dark:border-white/10 dark:bg-white/5">
           {tx.type === "INCOME" ? (
             <ArrowDownLeft className="h-4 w-4 text-foreground" />
           ) : (
@@ -52,7 +53,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <div className="text-right text-sm font-semibold">
-          {tx.type === "INCOME" ? "+" : "-"}{formatCurrency(tx.amount)}
+          <SignedAmount type={tx.type} amount={tx.amount} />
         </div>
         <div className="flex items-center gap-0.5">
           <Button

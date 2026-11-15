@@ -25,7 +25,7 @@ export const TransactionToolbar: React.FC<TransactionToolbarProps> = ({
   ];
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-2">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       {viewMode === "list" ? (
         <ToggleGroup
           value={[filter]}
@@ -47,7 +47,7 @@ export const TransactionToolbar: React.FC<TransactionToolbarProps> = ({
         value={[viewMode]}
         onValueChange={(v) => v[0] && onViewModeChange(v[0] as TransactionViewMode)}
         spacing={1}
-        className="border rounded-lg p-0.5 bg-muted/30 self-start sm:self-auto"
+        className="rounded-full border border-white/30 bg-white/20 p-0.5 backdrop-blur self-start sm:self-auto"
       >
         <ToggleGroupItem
           value="list"

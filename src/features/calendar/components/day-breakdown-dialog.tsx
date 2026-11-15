@@ -127,7 +127,7 @@ export const DayBreakdownDialog: React.FC<DayBreakdownDialogProps> = ({
                   <div className="text-right shrink-0">
                     <span
                       className={`text-sm font-semibold tabular-nums ${
-                        isIncome ? "text-emerald-600" : "text-foreground"
+                        isIncome ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
                       }`}
                     >
                       {sign}

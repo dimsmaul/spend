@@ -2,13 +2,14 @@ import React from "react";
 import { ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { useI18n } from "@/i18n/useI18n";
 import type { Transaction } from "@/types";
+import { SignedAmount } from "@/components/signed-amount";
 
 interface WalletHistoryProps {
   transactions: Transaction[];
 }
 
 export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) => {
-  const { t, formatCurrency } = useI18n();
+  const { t } = useI18n();
 
   return (
     <div className="space-y-3">
@@ -47,14 +48,7 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) =>
               </div>
 
               <div className="text-right">
-                <span
-                  className={`text-sm font-semibold ${
-                    tx.type === "INCOME" ? "text-emerald-600 dark:text-emerald-400" : ""
-                  }`}
-                >
-                  {tx.type === "INCOME" ? "+" : "-"}
-                  {formatCurrency(tx.amount)}
-                </span>
+                <SignedAmount type={tx.type} amount={tx.amount} className="text-sm font-semibold" />
               </div>
             </div>
           ))}

@@ -2,6 +2,7 @@ import React from "react";
 import { Controller } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TransactionTypeToggle } from "@/components/transaction-type-toggle";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,24 +33,7 @@ export const RecurringFormDialog: React.FC<RecurringFormDialogProps> = ({ state 
               name="type"
               control={form.control}
               render={({ field }) => (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={field.value === "EXPENSE" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => field.onChange("EXPENSE")}
-                  >
-                    {t("common.expense")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={field.value === "INCOME" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => field.onChange("INCOME")}
-                  >
-                    {t("common.income")}
-                  </Button>
-                </div>
+                <TransactionTypeToggle value={field.value} onChange={field.onChange} />
               )}
             />
 

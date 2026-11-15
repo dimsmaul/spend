@@ -2,6 +2,7 @@ import React from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TransactionTypeToggle } from "@/components/transaction-type-toggle";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -41,24 +42,7 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({ state, wal
         name="type"
         control={form.control}
         render={({ field }) => (
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              variant={field.value === "EXPENSE" ? "default" : "outline"}
-              size="sm"
-              onClick={() => field.onChange("EXPENSE")}
-            >
-              {t("common.expense")}
-            </Button>
-            <Button
-              type="button"
-              variant={field.value === "INCOME" ? "default" : "outline"}
-              size="sm"
-              onClick={() => field.onChange("INCOME")}
-            >
-              {t("common.income")}
-            </Button>
-          </div>
+          <TransactionTypeToggle value={field.value} onChange={field.onChange} />
         )}
       />
 

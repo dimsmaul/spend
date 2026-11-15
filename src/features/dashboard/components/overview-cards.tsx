@@ -65,7 +65,11 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
           <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">
+          <div
+            className={`text-2xl font-bold ${
+              monthIncome - monthExpense >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
+            }`}
+          >
             {monthIncome - monthExpense >= 0 ? "+" : "-"}
             {formatCurrency(Math.abs(monthIncome - monthExpense))}
           </div>

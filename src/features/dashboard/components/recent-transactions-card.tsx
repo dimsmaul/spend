@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/i18n";
 import type { Transaction } from "@/types";
+import { SignedAmount } from "@/components/signed-amount";
 
 interface RecentTransactionsCardProps {
   transactions: Transaction[];
 }
 
 export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ transactions }) => {
-  const { t, formatCurrency } = useI18n();
+  const { t } = useI18n();
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
@@ -53,7 +54,7 @@ export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ 
                 </div>
               </div>
               <div className="text-right font-medium text-sm shrink-0">
-                {tx.type === "INCOME" ? "+" : "-"}{formatCurrency(tx.amount)}
+                <SignedAmount type={tx.type} amount={tx.amount} />
               </div>
             </div>
           ))
