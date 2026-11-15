@@ -25,9 +25,9 @@ export const GoalsPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
+        <div className="hidden lg:block">
           <h1 className="text-2xl font-bold tracking-tight">{t("goals.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("goals.subtitle")}</p>
+          <p className="hidden sm:block text-sm text-muted-foreground">{t("goals.subtitle")}</p>
         </div>
 
         <Button onClick={createForm.open} className="gap-1.5">

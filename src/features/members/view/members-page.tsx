@@ -24,11 +24,11 @@ export const MembersPage: React.FC = () => {
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="hidden lg:block">
           <h1 data-testid="members-page-title" className="text-2xl font-bold tracking-tight">
             {t("members.title")}
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{t("members.subtitle")}</p>
+          <p className="hidden sm:block text-sm text-muted-foreground mt-0.5">{t("members.subtitle")}</p>
         </div>
 
         <div className="flex items-center gap-2">

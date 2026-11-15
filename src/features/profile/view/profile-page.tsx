@@ -21,9 +21,9 @@ export const ProfilePage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
-      <div>
+      <div className="hidden lg:block">
         <h1 className="text-2xl font-bold tracking-tight">{t("profile.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("profile.subtitle")}</p>
+        <p className="hidden sm:block text-sm text-muted-foreground">{t("profile.subtitle")}</p>
       </div>
 
       <ProfileInfoCard name={page.name} onNameChange={page.setName} email={page.email} />

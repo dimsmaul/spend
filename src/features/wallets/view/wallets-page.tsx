@@ -25,9 +25,9 @@ export const WalletsPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
+        <div className="hidden lg:block">
           <h1 className="text-2xl font-bold tracking-tight">{t("wallets.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("wallets.subtitle")}</p>
+          <p className="hidden sm:block text-sm text-muted-foreground">{t("wallets.subtitle")}</p>
         </div>
 
         <div className="flex items-center gap-2">
