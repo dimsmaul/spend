@@ -18,8 +18,8 @@ describe("PWA Web App Manifest Configuration", () => {
     expect(content).toMatch(/short_name:\s*["']Spend["']/);
 
     // Theme and background colors
-    expect(content).toMatch(/theme_color:\s*["']#09090b["']/);
-    expect(content).toMatch(/background_color:\s*["']#09090b["']/);
+    expect(content).toMatch(/theme_color:\s*["']#f1f1f1["']/);
+    expect(content).toMatch(/background_color:\s*["']#f1f1f1["']/);
 
     // Scope and start URL
     expect(content).toMatch(/start_url:\s*["']\/["']/);
@@ -45,8 +45,8 @@ describe("PWA Web App Manifest Configuration", () => {
     expect(manifest.display).toBe("standalone");
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
-    expect(manifest.theme_color).toBe("#09090b");
-    expect(manifest.background_color).toBe("#09090b");
+    expect(manifest.theme_color).toBe("#f1f1f1");
+    expect(manifest.background_color).toBe("#f1f1f1");
 
     expect(Array.isArray(manifest.icons)).toBe(true);
     expect(manifest.icons.length).toBeGreaterThanOrEqual(2);

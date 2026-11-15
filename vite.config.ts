@@ -26,9 +26,10 @@ export default defineConfig({
         name: "Spend",
         short_name: "Spend",
         description: "Personal Budgeting, Investment Tracking & AI Financial Advisor",
-        theme_color: "#09090b",
-        background_color: "#09090b",
+        theme_color: "#f1f1f1",
+        background_color: "#f1f1f1",
         display: "standalone",
+        orientation: "portrait",
         start_url: "/",
         categories: ["finance", "productivity"],
         icons: [

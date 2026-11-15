@@ -50,30 +50,33 @@
 
 :root {
     color-scheme: light;
-    --background: oklch(1 0 0);
+    /* soft grey canvas, white rounded cards, near-black pills */
+    /* glassmorphism: translucent surfaces (cards/popovers) that blur the colourful canvas behind them */
+    --background: oklch(0.955 0 0);
     --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
+    --card: oklch(1 0 0 / 28%);
     --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
+    --popover: oklch(1 0 0 / 45%);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
+    --primary: oklch(0.17 0 0);
     --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
+    --secondary: oklch(0.93 0 0);
     --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
+    --muted: oklch(0.94 0 0);
+    --muted-foreground: oklch(0.52 0 0);
+    --accent: oklch(0.94 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
+    /* hairline dividers: a faint dark tint, so lines stay thin on translucent glass */
+    --border: oklch(0.2 0 0 / 8%);
+    --input: oklch(0.2 0 0 / 8%);
     --ring: oklch(0.708 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    --radius: 1rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -88,9 +91,9 @@
     color-scheme: dark;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: oklch(0.3 0 0 / 28%);
     --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
+    --popover: oklch(0.22 0 0 / 50%);
     --popover-foreground: oklch(0.985 0 0);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
@@ -128,5 +131,43 @@
     }
   html {
     @apply font-sans;
+    /* app-like feel: no rubber-band overscroll, no grey tap flash, no iOS text zoom */
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
     }
+  body {
+    -webkit-font-smoothing: antialiased;
+    /* What the glass surfaces blur. --app-bg is set by the theme store (a preset gradient, colour
+       pouring in from the top-left and bottom-right corners, or an uploaded picture). */
+    background-image: var(
+      --app-bg,
+      radial-gradient(85rem 70rem at 0% 0%, oklch(0.82 0.15 320 / 85%), transparent 62%),
+      radial-gradient(85rem 70rem at 100% 100%, oklch(0.8 0.13 235 / 85%), transparent 62%)
+    );
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    }
+}
+
+/* Installed as a PWA: behave like a native app (no text selection on UI chrome). */
+@media (display-mode: standalone) {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input, textarea, [contenteditable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Inputs below 16px make iOS Safari zoom the page on focus. */
+@media (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
 }

@@ -130,8 +130,8 @@ describe("PWA Adversarial Empirical Suite", () => {
       // Theme and Background colors
       expect(manifest.theme_color).toMatch(/^#[0-9a-fA-F]{6}$/);
       expect(manifest.background_color).toMatch(/^#[0-9a-fA-F]{6}$/);
-      expect(manifest.theme_color).toBe("#09090b");
-      expect(manifest.background_color).toBe("#09090b");
+      expect(manifest.theme_color).toBe("#f1f1f1");
+      expect(manifest.background_color).toBe("#f1f1f1");
 
       // App ID and Categories
       expect(manifest.id).toBe("/");
@@ -423,12 +423,12 @@ describe("PWA Adversarial Empirical Suite", () => {
       // Bottom bar must use env(safe-area-inset-bottom)
       const bottomNav = container.querySelector("nav.lg\\:hidden.fixed.bottom-0");
       expect(bottomNav).not.toBeNull();
-      expect(bottomNav?.className).toContain("pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]");
+      expect(bottomNav?.className).toContain("pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]");
 
       // Main content must have bottom clearance to prevent bottom bar from overlapping content
       const main = container.querySelector("main");
       expect(main).not.toBeNull();
-      expect(main?.className).toContain("pb-[calc(5rem+env(safe-area-inset-bottom,0px))]");
+      expect(main?.className).toContain("pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]");
     });
 
     it("verifies PWA install banner handles narrow 320px viewport with long title and text truncation", () => {
