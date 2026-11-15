@@ -138,8 +138,17 @@
     }
   body {
     -webkit-font-smoothing: antialiased;
-    /* What the glass surfaces blur. --app-bg is set by the theme store (a preset gradient, colour
-       pouring in from the top-left and bottom-right corners, or an uploaded picture). */
+    }
+  /* What the glass surfaces blur. --app-bg is set by the theme store (a preset gradient, colour
+     pouring in from the top-left and bottom-right corners, or an uploaded picture).
+     A fixed layer instead of `background-attachment: fixed`, which iOS Safari/PWA ignores
+     (the picture would stretch over the whole scroll height). */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-image: var(
       --app-bg,
       radial-gradient(85rem 70rem at 0% 0%, oklch(0.82 0.15 320 / 85%), transparent 62%),
@@ -148,7 +157,6 @@
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    background-attachment: fixed;
     }
 }
 
