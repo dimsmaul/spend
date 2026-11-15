@@ -1,12 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { InvestmentHolding, InvestmentType } from "@/types";
-
-const FALLBACK_HOLDINGS: InvestmentHolding[] = [
-  { id: "1", symbol: "BBCA", name: "Bank Central Asia", type: "STOCK", units: 15, avg_buy_price: 9600, current_price: 10250, currency: "IDR" },
-  { id: "2", symbol: "BBRI", name: "Bank Rakyat Indonesia", type: "STOCK", units: 20, avg_buy_price: 4800, current_price: 4650, currency: "IDR" },
-  { id: "3", symbol: "BTC", name: "Bitcoin", type: "CRYPTO", units: 0.015, avg_buy_price: 980000000, current_price: 1150000000, currency: "IDR" },
-  { id: "4", symbol: "ANTAM", name: "Emas Antam (Gram)", type: "GOLD", units: 10, avg_buy_price: 1250000, current_price: 1420000, currency: "IDR" },
-];
+import type { InvestmentHolding, InvestmentType } from "../types";
 
 export async function fetchHoldings(): Promise<InvestmentHolding[]> {
   const { data, error } = await supabase
@@ -14,13 +7,9 @@ export async function fetchHoldings(): Promise<InvestmentHolding[]> {
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) {
-    console.warn("[Supabase] fetchHoldings fallback:", error.message);
-    return FALLBACK_HOLDINGS;
-  }
-  if (!data || data.length === 0) return FALLBACK_HOLDINGS;
+  if (error) throw new Error(error.message);
 
-  return data.map((h) => ({
+  return (data || []).map((h) => ({
     id: h.id,
     symbol: h.symbol,
     name: h.name,
