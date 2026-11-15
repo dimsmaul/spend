@@ -8,6 +8,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 
 interface CalculatorModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   onApply,
   initialValue = 0,
 }) => {
+  const { t } = useI18n();
   const [display, setDisplay] = useState(initialValue ? initialValue.toString() : "0");
 
   const handleDigit = (digit: string) => {
@@ -71,7 +73,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
       <DialogContent className="sm:max-w-xs">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Calculator className="h-4 w-4" /> Kalkulator Cepat
+            <Calculator className="h-4 w-4" /> {t("calculator.title")}
           </DialogTitle>
         </DialogHeader>
 
@@ -137,7 +139,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
 
         <DialogFooter className="pt-2">
           <Button onClick={handleUseResult} className="w-full">
-            Gunakan Nominal Ini
+            {t("calculator.useAmount")}
           </Button>
         </DialogFooter>
       </DialogContent>
