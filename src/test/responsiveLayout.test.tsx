@@ -149,7 +149,7 @@ describe("Responsive Layout & Viewport Verification", () => {
       const rootDiv = container.firstElementChild as HTMLElement;
       expect(rootDiv).not.toBeNull();
       expect(rootDiv.className).toContain("flex-col");
-      expect(rootDiv.className).toContain("min-h-screen");
+      expect(rootDiv.className).toContain("min-h-dvh");
 
       const main = container.querySelector("main");
       expect(main).not.toBeNull();

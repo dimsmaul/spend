@@ -73,7 +73,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       const { container } = renderAppLayoutWithAuth("/");
 
       // Initially closed
-      let drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      let drawer = container.querySelector('[data-testid="mobile-menu"]');
       expect(drawer).toBeNull();
 
       // Find mobile hamburger button
@@ -85,7 +85,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
         fireEvent.click(toggleBtn);
       });
 
-      drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      drawer = container.querySelector('[data-testid="mobile-menu"]');
       expect(drawer).not.toBeNull();
     });
 
@@ -96,7 +96,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
         fireEvent.click(toggleBtn);
       });
 
-      const drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      const drawer = container.querySelector('[data-testid="mobile-menu"]');
       expect(drawer).not.toBeNull();
 
       const drawerLinks = drawer!.querySelectorAll("a");
@@ -110,7 +110,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
         fireEvent.click(toggleBtn);
       });
 
-      const drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      const drawer = container.querySelector('[data-testid="mobile-menu"]');
       const drawerLinks = drawer!.querySelectorAll("a");
       const hrefs = Array.from(drawerLinks).map((a) => a.getAttribute("href"));
 
@@ -143,7 +143,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
         fireEvent.click(toggleBtn);
       });
 
-      let drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      let drawer = container.querySelector('[data-testid="mobile-menu"]');
       expect(drawer).not.toBeNull();
 
       // Click the first link (Dashboard)
@@ -153,7 +153,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       });
 
       // Drawer must now be closed
-      drawer = container.querySelector("div.lg\\:hidden.border-b.bg-background");
+      drawer = container.querySelector('[data-testid="mobile-menu"]');
       expect(drawer).toBeNull();
     });
 
@@ -165,13 +165,13 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       act(() => {
         fireEvent.click(toggleBtn);
       });
-      expect(container.querySelector("div.lg\\:hidden.border-b.bg-background")).not.toBeNull();
+      expect(container.querySelector('[data-testid="mobile-menu"]')).not.toBeNull();
 
       // Close
       act(() => {
         fireEvent.click(toggleBtn);
       });
-      expect(container.querySelector("div.lg\\:hidden.border-b.bg-background")).toBeNull();
+      expect(container.querySelector('[data-testid="mobile-menu"]')).toBeNull();
     });
 
     it("suppresses mobile hamburger button entirely when user is unauthenticated", () => {

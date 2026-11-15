@@ -474,7 +474,7 @@ describe("PWA Adversarial Empirical Suite", () => {
       });
 
       // Menu dropdown should now be open
-      const menuDropdown = container.querySelector(".lg\\:hidden.border-b");
+      const menuDropdown = container.querySelector('[data-testid="mobile-menu"]');
       expect(menuDropdown).not.toBeNull();
 
       // All nav links (including Anggota) must be rendered in grid

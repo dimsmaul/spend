@@ -237,7 +237,7 @@ describe("Empirical Challenger Suite: Financial Calendar Invariants", () => {
       expect(menuBtn).not.toBeNull();
       fireEvent.click(menuBtn!);
 
-      const mobileDropdown = container.querySelector(".lg\\:hidden.border-b.bg-background");
+      const mobileDropdown = container.querySelector('[data-testid="mobile-menu"]');
       expect(mobileDropdown).not.toBeNull();
       const dropdownLinks = mobileDropdown?.querySelectorAll("a");
       expect(dropdownLinks).toBeDefined();

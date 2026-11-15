@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   PiggyBank,
@@ -20,6 +20,7 @@ import {
   LogOut,
   Globe,
   Palette,
+  Camera,
 } from "lucide-react";
 import { ThemeDialog, useBackgroundSync } from "@/features/theme";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ interface AppLayoutProps {
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { t, locale, setLocale } = useI18n();
   const [themeOpen, setThemeOpen] = useState(false);
@@ -64,14 +66,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     { label: t("nav.profile"), path: "/profile", icon: User },
   ];
 
+  const activeNavItem = user
+    ? navItems.find((item) =>
+        item.path === "/" ? location.pathname === "/" : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+      )
+    : undefined;
+
   return (
-    <div className="min-h-screen text-foreground flex flex-col">
+    <div className="min-h-dvh text-foreground flex flex-col">
       {/* Standard Shadcn Navbar */}
       <header className="sticky top-0 z-50 w-full bg-white/15 dark:bg-black/10 backdrop-blur-2xl pt-[env(safe-area-inset-top,0px)] lg:border-b">
         <div className="container mx-auto flex h-14 items-center justify-between px-4 sm:px-8">
           <div className="flex items-center gap-6">
             <Link to={user ? "/" : "/login"} className="flex items-center gap-2 font-bold tracking-tight text-base">
-              <span>Spend</span>
+              {/* phone: the name of the page you are on (the app name is just noise there) */}
+              <span className={activeNavItem ? "hidden lg:inline" : ""}>Spend</span>
+              {activeNavItem && (
+                <span data-testid="mobile-page-title" className="lg:hidden">
+                  {activeNavItem.label}
+                </span>
+              )}
             </Link>
 
             {user && (
@@ -196,7 +210,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Mobile Menu Dropdown */}
       {user && isMobileMenuOpen && (
-        <div className="lg:hidden border-b bg-background px-4 py-3">
+        <>
+        {/* tap anywhere outside the menu to close it */}
+        <button
+          type="button"
+          aria-label={t("common.cancel")}
+          className="lg:hidden fixed inset-0 z-40 cursor-default bg-black/10"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+        {/* a floating dropdown over the page: it does not push the content down */}
+        <div
+          data-testid="mobile-menu"
+          className="lg:hidden fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-50 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-3xl border border-white/30 bg-popover p-3 shadow-xl backdrop-blur-2xl animate-in fade-in-0 slide-in-from-top-2 duration-200 dark:border-white/10"
+        >
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
             {navItems
               .filter((item) => item.path !== "/calendar")
@@ -221,6 +247,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               })}
           </div>
         </div>
+        </>
       )}
 
       {/* Main Content Area */}
@@ -230,7 +257,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         } space-y-6`}
       >
         <PwaInstallBanner />
-        {children}
+        {/* every page change fades and slides in; the key remounts the wrapper per route */}
+        <div
+          key={location.pathname}
+          className="space-y-6 animate-in fade-in-0 slide-in-from-bottom-3 duration-300 motion-reduce:animate-none"
+        >
+          {children}
+        </div>
       </main>
 
       {user && themeOpen && <ThemeDialog open onOpenChange={setThemeOpen} />}
@@ -245,14 +278,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               { label: t("nav.budget"), path: "/budget", icon: PiggyBank },
               { label: t("nav.transactions"), path: "/transactions", icon: Receipt },
               { label: t("nav.inbox"), path: "/inbox", icon: Inbox },
-            ].map((item) => {
+            ].map((item, index) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
               return (
+                <React.Fragment key={item.path}>
+                {/* receipt scan lives in the middle of the tab bar (it opens the scan dialog on Transactions) */}
+                {index === 2 && (
+                  <button
+                    type="button"
+                    data-testid="bottom-scan"
+                    aria-label={t("transactions.scanReceipt")}
+                    onClick={() => navigate("/transactions", { state: { openScan: Date.now() } })}
+                    className="mx-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform duration-200 active:scale-90"
+                  >
+                    <Camera className="h-5 w-5" />
+                  </button>
+                )}
                 <Link
-                  key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-medium transition-all duration-200 active:scale-90 ${
                     isActive
                       ? "bg-white/45 text-foreground ring-1 ring-white/60 shadow-sm dark:bg-white/15 dark:ring-white/15"
                       : "text-muted-foreground hover:text-foreground"
@@ -262,6 +307,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   {/* only the active tab shows its name, so the pill stays compact on small phones */}
                   <span className={isActive ? "" : "sr-only"}>{item.label}</span>
                 </Link>
+                </React.Fragment>
               );
             })}
           </div>
