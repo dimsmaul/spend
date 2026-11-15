@@ -52,8 +52,8 @@ export const BudgetPage: React.FC = () => {
           {t("budget.empty")}
         </div>
       )}
-      {page.isLoading && <CardGridSkeleton count={4} />}
-      <div className="grid gap-4 md:grid-cols-2">
+      {page.isLoading && <CardGridSkeleton count={6} columns={3} />}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {page.pagination.pageItems.map((b) => (
           <BudgetCard
             key={b.id}
