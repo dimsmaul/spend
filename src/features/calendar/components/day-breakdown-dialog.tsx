@@ -39,7 +39,7 @@ export const DayBreakdownDialog: React.FC<DayBreakdownDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2 text-primary">
             <Calendar className="h-4 w-4" />

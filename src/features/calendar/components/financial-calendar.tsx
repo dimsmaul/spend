@@ -75,7 +75,7 @@ export const FinancialCalendar: React.FC<FinancialCalendarProps> = ({
         {/* Two-column Layout: Window Kiri (Sidebar) + Main Calendar */}
         <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] xl:grid-cols-[300px_1fr] gap-4 sm:gap-6 items-stretch">
           {/* Window Kiri: CalendarSidebar (Mini-calendar, Filter Kategori, Statistik Bulanan) */}
-          <div className="space-y-4">
+          <div className="hidden space-y-4 lg:block">
             <CalendarSidebar
               year={year}
               month={month}
