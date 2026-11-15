@@ -19,13 +19,9 @@ import {
   LogIn,
   LogOut,
   Globe,
-  Sun,
-  Moon,
-  Monitor,
+  Palette,
 } from "lucide-react";
-import { useThemeStore, type ThemeMode } from "@/stores/themeStore";
-
-const NEXT_THEME: Record<ThemeMode, ThemeMode> = { light: "dark", dark: "system", system: "light" };
+import { ThemeDialog, useBackgroundSync } from "@/features/theme";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -48,9 +44,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { t, locale, setLocale } = useI18n();
-  const themeMode = useThemeStore((s) => s.mode);
-  const setThemeMode = useThemeStore((s) => s.setMode);
-  const ThemeIcon = themeMode === "light" ? Sun : themeMode === "dark" ? Moon : Monitor;
+  const [themeOpen, setThemeOpen] = useState(false);
+  useBackgroundSync(!!user);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const navItems = [
@@ -70,9 +65,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-screen text-foreground flex flex-col">
       {/* Standard Shadcn Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-50 w-full bg-white/15 dark:bg-black/10 backdrop-blur-2xl pt-[env(safe-area-inset-top,0px)] lg:border-b">
         <div className="container mx-auto flex h-14 items-center justify-between px-4 sm:px-8">
           <div className="flex items-center gap-6">
             <Link to={user ? "/" : "/login"} className="flex items-center gap-2 font-bold tracking-tight text-base">
@@ -89,10 +84,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                       <Link
                         key={item.path}
                         to={item.path}
-                        className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                           isActive
-                            ? "bg-secondary text-secondary-foreground"
-                            : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                            ? "bg-white/45 text-foreground ring-1 ring-white/60 shadow-sm backdrop-blur dark:bg-white/15 dark:ring-white/15"
+                            : "text-muted-foreground hover:bg-white/30 hover:text-foreground dark:hover:bg-white/10"
                         }`}
                       >
                         {item.label}
@@ -158,17 +153,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     </span>
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    className="flex items-center justify-between cursor-pointer"
-                    onClick={() => setThemeMode(NEXT_THEME[themeMode])}
-                    data-testid="dropdown-theme-toggle"
+                    className="flex items-center gap-2 cursor-pointer"
+                    onClick={() => setThemeOpen(true)}
+                    data-testid="dropdown-theme"
                   >
-                    <div className="flex items-center gap-2">
-                      <ThemeIcon className="h-4 w-4" />
-                      <span>{t("common.theme")}</span>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {t(themeMode === "light" ? "common.themeLight" : themeMode === "dark" ? "common.themeDark" : "common.themeSystem")}
-                    </span>
+                    <Palette className="h-4 w-4" />
+                    <span>{t("theme.menu")}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -218,10 +208,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     key={item.path}
                     to={item.path}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium transition-colors ${
                       isActive
-                        ? "bg-secondary text-secondary-foreground"
-                        : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                        ? "bg-white/45 text-foreground ring-1 ring-white/60 shadow-sm dark:bg-white/15 dark:ring-white/15"
+                        : "text-muted-foreground hover:bg-white/30 hover:text-foreground dark:hover:bg-white/10"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -236,17 +226,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       {/* Main Content Area */}
       <main
         className={`container mx-auto flex-1 px-4 sm:px-8 py-6 ${
-          user ? "pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-6" : "pb-6"
+          user ? "pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6" : "pb-6"
         } space-y-6`}
       >
         <PwaInstallBanner />
         {children}
       </main>
 
+      {user && themeOpen && <ThemeDialog open onOpenChange={setThemeOpen} />}
+
       {/* Mobile Bottom Navigation Bar (Standard Shadcn tokens) */}
       {user && (
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t bg-background/95 backdrop-blur px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
-          <div className="flex items-center justify-around">
+        <nav className="lg:hidden fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pointer-events-none">
+          {/* floating pill, like a native tab bar */}
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/50 bg-card px-2 py-2 shadow-lg backdrop-blur-2xl dark:border-white/10">
             {[
               { label: t("nav.dashboard"), path: "/", icon: LayoutDashboard },
               { label: t("nav.budget"), path: "/budget", icon: PiggyBank },
@@ -259,12 +252,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex flex-col items-center gap-1 px-3 py-1 rounded-md text-[10px] font-medium transition-colors ${
-                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                    isActive
+                      ? "bg-white/45 text-foreground ring-1 ring-white/60 shadow-sm dark:bg-white/15 dark:ring-white/15"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
+                  <Icon className="h-5 w-5" />
+                  {/* only the active tab shows its name, so the pill stays compact on small phones */}
+                  <span className={isActive ? "" : "sr-only"}>{item.label}</span>
                 </Link>
               );
             })}

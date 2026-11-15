@@ -9,6 +9,7 @@ import { id as reports } from "@/features/reports/i18n/i18n";
 import { id as advisor } from "@/features/advisor/i18n/i18n";
 import { id as budgets } from "@/features/budgets/i18n/i18n";
 import { id as cutoff } from "@/features/cutoff/i18n/i18n";
+import { id as theme } from "@/features/theme/i18n/i18n";
 import { id as wallets } from "@/features/wallets/i18n/i18n";
 import { id as inbox } from "@/features/inbox/i18n/i18n";
 import { id as recurring } from "@/features/recurring/i18n/i18n";
@@ -113,6 +114,7 @@ export const id: TranslationDictionary = {
   ...advisor,
   ...budgets,
   ...cutoff,
+  ...theme,
   ...wallets,
   ...inbox,
   ...recurring,

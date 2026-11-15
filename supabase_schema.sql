@@ -290,6 +290,18 @@ BEGIN
 END $$;
 
 -- ==============================================================================
+-- STORAGE: public bucket for uploaded background pictures (Theme & background dialog)
+-- Same open policy as the tables above: anyone with the public key can read, add and remove files.
+-- ==============================================================================
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('backgrounds', 'backgrounds', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+ON CONFLICT (id) DO UPDATE SET public = true, file_size_limit = 5242880;
+
+DROP POLICY IF EXISTS "Public access to backgrounds" ON storage.objects;
+CREATE POLICY "Public access to backgrounds" ON storage.objects
+    FOR ALL USING (bucket_id = 'backgrounds') WITH CHECK (bucket_id = 'backgrounds');
+
+-- ==============================================================================
 -- AUTOMATIC PROFILE CREATION FOR SUPABASE AUTH
 -- Creates a profile row whenever a user signs up. The very first user becomes admin.
 -- (No starter wallets and no sample data are created.)

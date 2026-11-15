@@ -216,7 +216,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       expect(paths).not.toContain("/wallets");
     });
 
-    it("highlights active tab with text-primary and inactive tabs with text-muted-foreground", () => {
+    it("highlights the active tab with a glass pill and inactive tabs with text-muted-foreground", () => {
       const { container } = renderAppLayoutWithAuth("/budget");
       const bottomNav = container.querySelector("nav.lg\\:hidden.fixed.bottom-0");
       const tabs = bottomNav!.querySelectorAll("a");
@@ -224,17 +224,18 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       const budgetTab = Array.from(tabs).find((t) => t.getAttribute("href") === "/budget");
       const dashboardTab = Array.from(tabs).find((t) => t.getAttribute("href") === "/");
 
-      expect(budgetTab?.className).toContain("text-primary");
+      expect(budgetTab?.className).toContain("bg-white/45");
+      expect(budgetTab?.className).toContain("text-foreground");
       expect(dashboardTab?.className).toContain("text-muted-foreground");
     });
 
     it("applies safe-area-inset-bottom padding classes to prevent gesture bar clipping", () => {
       const { container } = renderAppLayoutWithAuth("/");
       const bottomNav = container.querySelector("nav.lg\\:hidden.fixed.bottom-0");
-      expect(bottomNav?.className).toContain("pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]");
+      expect(bottomNav?.className).toContain("pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]");
 
       const main = container.querySelector("main");
-      expect(main?.className).toContain("pb-[calc(5rem+env(safe-area-inset-bottom,0px))]");
+      expect(main?.className).toContain("pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]");
     });
 
     it("suppresses bottom navigation bar completely when user is unauthenticated", () => {
@@ -292,7 +293,7 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       expect(hrefs).toEqual(expected);
     });
 
-    it("highlights active desktop nav link with bg-secondary text-secondary-foreground", () => {
+    it("highlights the active desktop nav link with a glass pill", () => {
       const { container } = renderAppLayoutWithAuth("/transactions");
       const desktopNav = container.querySelector("header nav.hidden.lg\\:flex");
       const links = desktopNav!.querySelectorAll("a");
@@ -300,8 +301,8 @@ describe("Empirical Challenger Suite: Navigation & Shell Invariants (M1 / R10 / 
       const txLink = Array.from(links).find((l) => l.getAttribute("href") === "/transactions");
       const budgetLink = Array.from(links).find((l) => l.getAttribute("href") === "/budget");
 
-      expect(txLink?.className).toContain("bg-secondary");
-      expect(txLink?.className).toContain("text-secondary-foreground");
+      expect(txLink?.className).toContain("bg-white/45");
+      expect(txLink?.className).toContain("text-foreground");
       expect(budgetLink?.className).toContain("text-muted-foreground");
     });
 
