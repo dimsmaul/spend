@@ -132,7 +132,7 @@ describe("Transactions page: mobile viewport layout stress", () => {
         // Verify layout elements are constrained
         const rootDiv = container.firstElementChild as HTMLElement;
         expect(rootDiv.className).toContain("flex-col");
-        expect(rootDiv.className).toContain("min-h-screen");
+        expect(rootDiv.className).toContain("min-h-dvh");
 
         // Verify main container has mobile padding and boundary
         const main = container.querySelector("main");

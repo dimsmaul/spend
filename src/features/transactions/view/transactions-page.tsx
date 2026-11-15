@@ -7,6 +7,7 @@ import { useI18n } from "@/i18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { useTransactionsPage } from "../hooks/use-transactions-page";
 import { TransactionToolbar } from "../components/transaction-toolbar";
+import { TransactionViewSwitch } from "../components/transaction-view-switch";
 import { TransactionList } from "../components/transaction-list";
 import { CreateTransactionDialog } from "../components/create-transaction-dialog";
 import { EditTransactionDialog } from "../components/edit-transaction-dialog";
@@ -21,25 +22,28 @@ export const TransactionsPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header Actions */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
+        <div className="hidden lg:block">
           <h1 className="text-2xl font-bold tracking-tight">{t("transactions.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("transactions.subtitle")}</p>
+          <p className="hidden sm:block text-sm text-muted-foreground">{t("transactions.subtitle")}</p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button onClick={scan.open} variant="outline" className="gap-1.5">
+        {/* Add on the left, List/Calendar on the right: one row, space between */}
+        <div className="flex w-full items-center justify-between gap-2 lg:w-auto lg:justify-end">
+          {/* phones scan from the camera button in the bottom tab bar */}
+          <Button onClick={scan.open} variant="outline" className="hidden gap-1.5 lg:inline-flex">
             <Camera className="h-4 w-4" /> {t("transactions.scanReceipt")}
           </Button>
 
           <Button onClick={createForm.open} className="gap-1.5">
             <Plus className="h-4 w-4" /> {t("transactions.manualEntry")}
           </Button>
+
+          <TransactionViewSwitch viewMode={page.viewMode} onViewModeChange={page.setViewMode} />
         </div>
       </div>
 
       <TransactionToolbar
         viewMode={page.viewMode}
-        onViewModeChange={page.setViewMode}
         filter={page.filter}
         onFilterChange={page.setFilter}
       />

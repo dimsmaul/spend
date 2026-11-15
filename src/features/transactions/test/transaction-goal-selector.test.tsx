@@ -10,6 +10,7 @@ import * as walletQueries from "@/features/wallets/query/queries";
 import * as goalsApi from "@/features/goals/query/goals";
 import * as txQueries from "@/features/transactions/query/queries";
 import type { Transaction, Wallet, Goal } from "@/types";
+import { openRowAction } from "@/test/rowMenu";
 
 // ============================================================================
 // Test Fixtures
@@ -361,13 +362,11 @@ describe("Milestone 2 Component Suite: Reactive Goal Selector, Edit Modal & Dele
         expect(screen.getByText("Tabungan Darurat Bulanan")).toBeDefined();
       });
 
-      // Click the edit button for tx-1
-      const editButtons = screen.getAllByRole("button", { name: /Edit Transaksi/i });
-      expect(editButtons.length).toBeGreaterThan(0);
-      fireEvent.click(editButtons[0]);
+      // Choose "Edit" in the "..." menu of tx-1
+      await openRowAction("tx-1", "edit");
 
       // Edit dialog opens
-      expect(screen.getByText("Edit Transaksi")).toBeDefined();
+      expect(screen.getByTestId("save-edit-tx-btn")).toBeDefined(); // the edit dialog is open
       expect(screen.getByDisplayValue("Tabungan Darurat Bulanan")).toBeDefined();
       expect(screen.getByDisplayValue("500000")).toBeDefined();
       expect(screen.getByTestId("edit-goal-select-trigger")).toBeDefined();
@@ -380,8 +379,7 @@ describe("Milestone 2 Component Suite: Reactive Goal Selector, Edit Modal & Dele
         expect(screen.getByText("Tabungan Darurat Bulanan")).toBeDefined();
       });
 
-      const editButtons = screen.getAllByRole("button", { name: /Edit Transaksi/i });
-      fireEvent.click(editButtons[0]);
+      await openRowAction("tx-1", "edit");
 
       // Modify amount
       const amountInput = screen.getByDisplayValue("500000");
@@ -408,7 +406,7 @@ describe("Milestone 2 Component Suite: Reactive Goal Selector, Edit Modal & Dele
         expect(screen.getByText("Tabungan Darurat Bulanan")).toBeDefined();
       });
 
-      fireEvent.click(screen.getAllByRole("button", { name: /Edit Transaksi/i })[0]);
+      await openRowAction("tx-1", "edit");
 
       // Click "Hapus Pilihan" button to unlink goal
       const unlinkBtn = screen.getByRole("button", { name: /Hapus Pilihan/i });
@@ -442,11 +440,8 @@ describe("Milestone 2 Component Suite: Reactive Goal Selector, Edit Modal & Dele
         expect(screen.getByText("Kopi Kenangan")).toBeDefined();
       });
 
-      const deleteButtons = screen.getAllByRole("button", { name: /Hapus Transaksi/i });
-      expect(deleteButtons.length).toBeGreaterThan(0);
-
-      // Delete tx-3
-      fireEvent.click(deleteButtons[2]);
+      // Delete tx-3 from its "..." menu
+      await openRowAction("tx-3", "delete");
 
       await waitFor(() => {
         expect(deleteTxSpy).toHaveBeenCalled();
@@ -462,8 +457,8 @@ describe("Milestone 2 Component Suite: Reactive Goal Selector, Edit Modal & Dele
       });
 
       // Open edit modal for tx-2
-      fireEvent.click(screen.getAllByRole("button", { name: /Edit Transaksi/i })[1]);
-      expect(screen.getByText("Edit Transaksi")).toBeDefined();
+      await openRowAction("tx-2", "edit");
+      expect(screen.getByTestId("save-edit-tx-btn")).toBeDefined(); // the edit dialog is open
 
       // Click delete button inside edit modal
       const modalDeleteBtn = screen.getByTestId("delete-tx-btn");

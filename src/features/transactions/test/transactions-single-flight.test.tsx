@@ -10,6 +10,7 @@ import { INDOMARET_RECEIPT_FIXTURE } from "@/test/fixtures";
 import * as transactionsApi from "../query/transactions";
 import * as walletsApi from "@/features/wallets/query/wallets";
 import * as goalsApi from "@/features/goals/query/goals";
+import { openRowAction } from "@/test/rowMenu";
 
 const WALLETS: any[] = [
   { id: "w1", name: "BCA", type: "BANK", balance: 1000000, currency: "IDR", goal_ids: [] },
@@ -87,13 +88,13 @@ describe("TransactionsPage: repeated clicks fire the request only once", () => {
     });
     setup();
     await screen.findByTestId("tx-row-tx-1");
-    const del = screen.getAllByRole("button", { name: "Hapus Transaksi" })[0];
-    fireEvent.click(del);
-    fireEvent.click(del);
-    fireEvent.click(del);
+    // three attempts through the "..." menu while the first delete is still pending
+    await openRowAction("tx-1", "delete");
+    await openRowAction("tx-1", "delete");
+    await openRowAction("tx-1", "delete");
     await waitFor(() => expect(deleteSpy).toHaveBeenCalled());
     release();
-    await waitFor(() => expect(del.hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.queryByTestId("tx-delete-tx-1") === null).toBe(true));
     expect(deleteSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -106,15 +107,13 @@ describe("TransactionsPage: repeated clicks fire the request only once", () => {
     });
     setup();
     await screen.findByTestId("tx-row-tx-2");
-    const [del1, del2] = screen.getAllByRole("button", { name: "Hapus Transaksi" });
-    fireEvent.click(del1);
-    fireEvent.click(del1);
-    await waitFor(() => expect(del1.hasAttribute("disabled")).toBe(true));
-    expect(del2.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(del2);
+    await openRowAction("tx-1", "delete");
+    await openRowAction("tx-1", "delete"); // same row again while pending: ignored
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledTimes(1));
+    await openRowAction("tx-2", "delete"); // another row is not blocked
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledTimes(2));
     release();
-    await waitFor(() => expect(del1.hasAttribute("disabled")).toBe(false));
+    await new Promise((r) => setTimeout(r, 20));
     expect(deleteSpy).toHaveBeenCalledTimes(2);
   });
 

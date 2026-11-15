@@ -10,6 +10,7 @@ import * as walletQueries from "@/features/wallets/query/queries";
 import * as goalsApi from "@/features/goals/query/goals";
 import * as txQueries from "@/features/transactions/query/queries";
 import type { Transaction, Wallet, Goal } from "@/types";
+import { openRowAction } from "@/test/rowMenu";
 
 // ============================================================================
 // Fixtures
@@ -364,7 +365,7 @@ describe("Adversarial Empirical Challenger M3: Lifecycle, Presentation & Regress
       const divideContainer = container.querySelector(".divide-y.divide-border");
       expect(divideContainer).not.toBeNull();
       expect(divideContainer?.classList.contains("overflow-hidden")).toBe(true);
-      expect(divideContainer?.classList.contains("rounded-lg")).toBe(true);
+      expect(divideContainer?.classList.contains("rounded-3xl")).toBe(true);
       expect(divideContainer?.classList.contains("bg-card")).toBe(true);
     });
 
@@ -455,11 +456,9 @@ describe("Adversarial Empirical Challenger M3: Lifecycle, Presentation & Regress
     it("2.7: Row-level delete button deletes transaction without opening edit modal (stopPropagation)", async () => {
       renderTransactions();
 
-      const row = screen.getByTestId("tx-row-tx-alpha");
-      const rowDeleteBtn = row.querySelectorAll("button")[1]; // Second button is Trash2
-      expect(rowDeleteBtn.getAttribute("aria-label")).toBe("Hapus Transaksi");
-
-      fireEvent.click(rowDeleteBtn);
+      // the row's actions are in a "..." menu; picking Delete must not also open the edit dialog
+      await openRowAction("tx-alpha", "delete");
+      expect(screen.queryByTestId("save-edit-tx-btn") === null).toBe(true);
 
       await waitFor(() => {
         expect(deleteTxSpy.mock.calls.length).toBeGreaterThan(0);

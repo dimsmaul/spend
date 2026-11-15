@@ -61,16 +61,17 @@ describe("Adversarial Empirical Verification: Requirement R1 (Card Layout & Padd
 
     // Assert exact class adherence
     expect(classNames).toContain("space-y-4");
-    expect(classNames).toContain("px-(--card-spacing)");
+    // no horizontal inset of its own: the list lines up with the page header on both sides
+    expect(classNames).toContain("px-0");
     expect(classNames).not.toContain("p-4");
     expect(classNames).not.toContain("py-4");
     expect(classNames).not.toContain("pt-4");
     expect(classNames).not.toContain("pb-4");
 
-    // Parent Card must have py-(--card-spacing)
+    // Parent Card adds no padding around the list either
     const card = container.querySelector('[data-slot="card"]');
     expect(card).not.toBeNull();
-    expect(card?.className).toContain("py-(--card-spacing)");
+    expect(card?.className).toContain("py-0");
   });
 
   it("handles extreme data variations (100 items, ultra-long strings, huge amounts) without layout anomalies", () => {
