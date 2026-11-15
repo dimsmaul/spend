@@ -80,7 +80,7 @@ export const MembersPage: React.FC = () => {
           </div>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent>
           <MembersTable
             users={page.pagination.pageItems}
             isLoading={page.isLoading}
