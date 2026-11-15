@@ -1,0 +1,93 @@
+import React from "react";
+import { Plus, Camera } from "lucide-react";
+import { FinancialCalendar } from "@/features/calendar";
+import { Button } from "@/components/ui/button";
+import { CalculatorModal } from "@/components/calculator/CalculatorModal";
+import { useI18n } from "@/i18n";
+import { RowsSkeleton } from "@/components/list-skeleton";
+import { useTransactionsPage } from "../hooks/use-transactions-page";
+import { TransactionToolbar } from "../components/transaction-toolbar";
+import { TransactionList } from "../components/transaction-list";
+import { CreateTransactionDialog } from "../components/create-transaction-dialog";
+import { EditTransactionDialog } from "../components/edit-transaction-dialog";
+import { ScanReceiptDialog } from "../components/scan-receipt-dialog";
+
+export const TransactionsPage: React.FC = () => {
+  const { t } = useI18n();
+  const page = useTransactionsPage();
+  const { createForm, editForm, scan } = page;
+
+  return (
+    <div className="space-y-6">
+      {/* Header Actions */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{t("transactions.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("transactions.subtitle")}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button onClick={scan.open} variant="outline" className="gap-1.5">
+            <Camera className="h-4 w-4" /> {t("transactions.scanReceipt")}
+          </Button>
+
+          <Button onClick={createForm.open} className="gap-1.5">
+            <Plus className="h-4 w-4" /> {t("transactions.manualEntry")}
+          </Button>
+        </div>
+      </div>
+
+      <TransactionToolbar
+        viewMode={page.viewMode}
+        onViewModeChange={page.setViewMode}
+        filter={page.filter}
+        onFilterChange={page.setFilter}
+      />
+
+      {/* Main View: Calendar or Transaction List */}
+      {page.viewMode === "calendar" ? (
+        <FinancialCalendar transactions={page.transactions} />
+      ) : (
+        <>
+          <TransactionList
+            transactions={page.infinite.visibleItems}
+            loading={page.isLoading}
+            onEdit={editForm.open}
+            onDelete={page.deleteTransaction}
+            isDeleting={page.isDeleting}
+          />
+          {page.infinite.hasMore && (
+            <div ref={page.infinite.sentinelRef}>
+              <RowsSkeleton count={2} />
+            </div>
+          )}
+        </>
+      )}
+
+      <CreateTransactionDialog state={createForm} wallets={page.wallets} />
+      <ScanReceiptDialog state={scan} wallets={page.wallets} />
+      <EditTransactionDialog
+        state={editForm}
+        wallets={page.wallets}
+        onDelete={() => editForm.editingTx && page.deleteTransaction(editForm.editingTx.id)}
+        isDeleting={!!editForm.editingTx && page.isDeleting(editForm.editingTx.id)}
+      />
+
+      {/* Quick Calculator Modal */}
+      <CalculatorModal
+        isOpen={createForm.isCalculatorOpen}
+        onClose={() => createForm.setCalculatorOpen(false)}
+        onApply={createForm.applyCalculator}
+        initialValue={Number(createForm.form.watch("amount")) || 0}
+      />
+
+      {/* Edit Calculator Modal */}
+      <CalculatorModal
+        isOpen={editForm.isCalculatorOpen}
+        onClose={() => editForm.setCalculatorOpen(false)}
+        onApply={editForm.applyCalculator}
+        initialValue={Number(editForm.form.watch("amount")) || 0}
+      />
+    </div>
+  );
+};
