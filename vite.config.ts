@@ -13,24 +13,36 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     VitePWA({
       registerType: "autoUpdate",
+      includeAssets: ["favicon.svg", "icons.svg", "icon-192.png", "icon-512.png"],
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        cleanupOutdatedCaches: true,
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/sse/, /^\/messages/, /^\/mcp/],
+      },
       manifest: {
-        name: "Spend - Smart Budget & Investment",
+        id: "/",
+        scope: "/",
+        name: "Spend",
         short_name: "Spend",
         description: "Personal Budgeting, Investment Tracking & AI Financial Advisor",
         theme_color: "#09090b",
         background_color: "#09090b",
         display: "standalone",
         start_url: "/",
+        categories: ["finance", "productivity"],
         icons: [
           {
             src: "/icon-192.png",
             sizes: "192x192",
             type: "image/png",
+            purpose: "any maskable",
           },
           {
             src: "/icon-512.png",
             sizes: "512x512",
             type: "image/png",
+            purpose: "any maskable",
           },
         ],
       },
