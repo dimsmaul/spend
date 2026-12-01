@@ -488,29 +488,6 @@ describe("Empirical Challenger Suite M2: Financial Calendar UI/UX Adversarial Ve
   // Area 6: Invariants & Layout Conformance
   // =========================================================================
   describe("Area 6: Invariants & Layout Conformance", () => {
-    it("strictly preserves mobile bottom navigation bar items in AppLayout (excluding investments)", () => {
-      const auth = createMockAuthContext();
-      render(
-        <AuthContext.Provider value={auth}>
-          <MemoryRouter initialEntries={["/"]}>
-            <AppLayout>
-              <div>Test Content</div>
-            </AppLayout>
-          </MemoryRouter>
-        </AuthContext.Provider>
-      );
-
-      // Mobile bottom nav element
-      const mobileNav = document.querySelector("nav.lg\\:hidden");
-      expect(mobileNav).toBeTruthy();
-
-      const navLinks = mobileNav!.querySelectorAll("a");
-      expect(navLinks.length).toBe(4);
-
-      const labels = Array.from(navLinks).map((a) => a.textContent?.trim());
-      expect(labels).toEqual(["Dashboard", "Budget", "Transaksi", "Inbox"]);
-    });
-
     it("strictly verifies all CardContent elements use px-(--card-spacing) without forbidden p-4/py-4", () => {
       render(
         <FinancialCalendar

@@ -18,7 +18,7 @@ interface DebtTabsProps {
 export const DebtTabs: React.FC<DebtTabsProps> = ({ active, onChange }) => {
   const { t } = useI18n();
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1 border-b pb-2">
       {TABS.map(([tab, key]) => (
         <Button
           key={tab}

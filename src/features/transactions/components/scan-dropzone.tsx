@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertCircle, Camera, Zap } from "lucide-react";
+import { AlertCircle, Upload, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/i18n/useI18n";
@@ -20,7 +20,7 @@ export const ScanDropzone: React.FC<ScanDropzoneProps> = ({ mode, providers, onP
       className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors space-y-3"
     >
       <div className="flex h-14 w-14 mx-auto items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Camera className="h-7 w-7" />
+        <Upload className="h-7 w-7" />
       </div>
       <div className="space-y-1">
         <p className="text-sm font-semibold">{t("transactions.scanPrompt")}</p>

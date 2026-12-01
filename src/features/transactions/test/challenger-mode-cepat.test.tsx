@@ -511,7 +511,7 @@ describe("Empirical Challenger: Mode Cepat Verification & Stress Testing", () =>
 
       // Verify we returned to upload state
       expect(screen.queryByDisplayValue("INDOMARET POINT")).toBeNull();
-      expect(screen.getByText("Buka Kamera atau Pilih Foto Struk")).toBeDefined();
+      expect(screen.getByText("Pilih Foto Struk")).toBeDefined();
     });
   });
 });

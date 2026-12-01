@@ -7,7 +7,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDownLeft, ArrowUpRight, Receipt, Calendar } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Receipt } from "lucide-react";
 import { useI18n } from "@/i18n";
 import {
   formatLongDate,
@@ -39,15 +39,10 @@ export const DayBreakdownDialog: React.FC<DayBreakdownDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <div className="flex items-center gap-2 text-primary">
-            <Calendar className="h-4 w-4" />
-            <DialogTitle className="text-base font-semibold">
-              {formattedDate || t("calendar.transactionDetails")}
-            </DialogTitle>
-          </div>
-          <DialogDescription className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
+          <DialogTitle>{formattedDate || t("calendar.transactionDetails")}</DialogTitle>
+          <DialogDescription className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>
               {t("common.expense")}:{" "}
               <strong className="text-destructive font-semibold">

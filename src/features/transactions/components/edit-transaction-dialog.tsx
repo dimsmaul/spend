@@ -25,7 +25,7 @@ export const EditTransactionDialog: React.FC<EditTransactionDialogProps> = ({
 
   return (
     <Dialog open={state.isOpen} onOpenChange={state.setOpen}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("transactions.editTx")}</DialogTitle>
         </DialogHeader>

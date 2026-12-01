@@ -17,7 +17,7 @@ export const TransactionViewSwitch: React.FC<TransactionViewSwitchProps> = ({ vi
       value={[viewMode]}
       onValueChange={(v) => v[0] && onViewModeChange(v[0] as TransactionViewMode)}
       spacing={1}
-      className="rounded-full border border-white/30 bg-white/20 p-0.5 backdrop-blur"
+      className="rounded-lg border bg-muted p-0.5"
     >
       <ToggleGroupItem value="list" size="sm" className="h-7 text-xs gap-1.5" aria-label={t("transactions.listViewAria")}>
         <List className="h-3.5 w-3.5" />

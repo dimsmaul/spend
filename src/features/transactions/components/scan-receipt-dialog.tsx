@@ -46,7 +46,6 @@ export const ScanReceiptDialog: React.FC<ScanReceiptDialogProps> = ({ state, wal
         <Input
           type="file"
           accept="image/*"
-          capture="environment"
           ref={pipeline.fileInputRef}
           onChange={pipeline.handleImageChange}
           className="hidden"

@@ -60,7 +60,7 @@ describe("TransactionsPage Scan Modal & Pipeline Integration", () => {
     fireEvent.click(scanButton);
 
     expect(screen.getByText("Scan Struk Belanja (AI)")).toBeDefined();
-    expect(screen.getByText("Buka Kamera atau Pilih Foto Struk")).toBeDefined();
+    expect(screen.getByText("Pilih Foto Struk")).toBeDefined();
   });
 
   it("triggers real two-stage pipeline on image upload and displays distinct loading stages", async () => {

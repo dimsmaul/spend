@@ -131,15 +131,14 @@ describe("Transactions page: mobile viewport layout stress", () => {
 
         // Verify layout elements are constrained
         const rootDiv = container.firstElementChild as HTMLElement;
-        expect(rootDiv.className).toContain("flex-col");
-        expect(rootDiv.className).toContain("min-h-dvh");
+        expect(rootDiv.className).toContain("min-h-svh");
+        expect(rootDiv.className).toContain("w-full");
 
-        // Verify main container has mobile padding and boundary
+        // The content area may shrink below its content's width and keeps its phone padding
         const main = container.querySelector("main");
         expect(main).not.toBeNull();
-        expect(main?.className).toContain("container");
-        expect(main?.className).toContain("mx-auto");
-        expect(main?.className).toContain("px-4");
+        expect(main?.className).toContain("min-w-0");
+        expect(main?.lastElementChild?.className).toContain("px-4");
 
         // Verify all rendered transaction items have truncate and min-w-0
         const descElements = container.querySelectorAll("p.truncate");

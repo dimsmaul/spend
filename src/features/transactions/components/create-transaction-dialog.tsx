@@ -18,7 +18,7 @@ export const CreateTransactionDialog: React.FC<CreateTransactionDialogProps> = (
 
   return (
     <Dialog open={state.isOpen} onOpenChange={state.setOpen}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("transactions.manualTitle")}</DialogTitle>
         </DialogHeader>

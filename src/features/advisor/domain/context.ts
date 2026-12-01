@@ -1,0 +1,113 @@
+// Turns the mentioned records into the text sent to the AI. Only what is listed here leaves the app:
+// no ids, no account numbers, no debt notes.
+import type { Budget } from '@/features/budgets/types';
+import type { Debt } from '@/features/debts/types';
+import type { RecurringRule } from '@/features/recurring/types';
+import type { Goal, Transaction, Wallet } from '@/types';
+
+import type { MentionKind } from './mentions';
+
+/** The server refuses more than this. Longer data is reported to the user, never cut silently. */
+export const MAX_CONTEXT = 120_000;
+
+export interface ContextData {
+  transactions?: Transaction[];
+  budgets?: Budget[];
+  wallets?: Wallet[];
+  goals?: Goal[];
+  debts?: Debt[];
+  recurring?: RecurringRule[];
+}
+
+export interface Period {
+  label: string; // YYYY-MM
+  start: string;
+  end: string;
+}
+
+/** One record per line; text typed by the user cannot add lines or columns. */
+const line = (...fields: (string | number)[]) =>
+  fields.map((field) => String(field).replace(/[\r\n|]+/g, ' ').trim()).join(' | ');
+
+const section = (title: string, header: string, rows: string[]) =>
+  [`## ${title}`, ...(rows.length ? [header, ...rows] : ['(no records)'])].join('\n');
+
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+function transactionSection(all: Transaction[], period: Period, wallets: Wallet[]) {
+  const list = all.filter((tx) => tx.date >= period.start && tx.date <= period.end);
+  const of = (type: Transaction['type']) =>
+    sum(list.filter((tx) => tx.type === type).map((tx) => tx.amount));
+  const byCategory = new Map<string, number>();
+  for (const tx of list.filter((t) => t.type === 'EXPENSE')) {
+    byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + tx.amount);
+  }
+  // Totals are worked out here, so the model does not have to add up the rows itself.
+  const totals = [
+    `income total: ${of('INCOME')}`,
+    `expense total: ${of('EXPENSE')}`,
+    ...[...byCategory]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, amount]) => `expense in ${line(name)}: ${amount}`),
+  ].join('\n');
+  const walletName = (tx: Transaction) =>
+    tx.wallet_name ?? wallets.find((w) => w.id === tx.wallet_id)?.name ?? '-';
+  return `${section(
+    `Transactions, ${period.start} to ${period.end} (${list.length})`,
+    'date | type | amount | category | description | wallet',
+    list.map((tx) =>
+      line(tx.date, tx.type, tx.amount, tx.category, tx.description, walletName(tx)),
+    ),
+  )}\n${totals}`;
+}
+
+export function buildContext(
+  kinds: MentionKind[],
+  data: ContextData,
+  period: Period,
+  today: string,
+): string {
+  if (kinds.length === 0) return '';
+  const builders: Record<MentionKind, () => string> = {
+    transactions: () => transactionSection(data.transactions ?? [], period, data.wallets ?? []),
+    budgets: () =>
+      section(
+        `Budgets of month ${period.label} (${period.start} to ${period.end})`,
+        'name | limit | spent | left',
+        (data.budgets ?? []).map((b) =>
+          line(b.category, b.target_amount, b.spent_amount, b.target_amount - b.spent_amount),
+        ),
+      ),
+    wallets: () =>
+      section(
+        'Wallets (current balances)',
+        'name | type | balance',
+        (data.wallets ?? []).map((w) => line(w.name, w.type, w.balance)),
+      ),
+    goals: () =>
+      section(
+        'Savings goals',
+        'name | target | saved | deadline',
+        (data.goals ?? []).map((g) =>
+          line(g.name, g.target_amount, g.current_amount, g.deadline ?? '-'),
+        ),
+      ),
+    debts: () =>
+      section(
+        'Debts (PAYABLE: the user owes; RECEIVABLE: the user is owed)',
+        'party | type | total | remaining | due | status',
+        (data.debts ?? []).map((d) =>
+          line(d.person_name, d.type, d.amount, d.remaining_amount, d.due_date, d.status),
+        ),
+      ),
+    recurring: () =>
+      section(
+        'Active recurring schedules',
+        'name | type | amount | interval | next date | category',
+        (data.recurring ?? [])
+          .filter((r) => !r.is_paused)
+          .map((r) => line(r.name, r.type, r.amount, r.interval, r.next_due_date, r.category)),
+      ),
+  };
+  return [`Today: ${today}. Currency: IDR.`, ...kinds.map((kind) => builders[kind]())].join('\n\n');
+}

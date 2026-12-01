@@ -2,7 +2,7 @@ import React from "react";
 import { useI18n } from "@/i18n";
 import { useDashboardPage } from "../hooks/use-dashboard-page";
 import { OverviewCards } from "../components/overview-cards";
-import { ScanReceiptCard } from "../components/scan-receipt-card";
+import { CashFlowChart } from "../components/cash-flow-chart";
 import { RecentTransactionsCard } from "../components/recent-transactions-card";
 
 export const DashboardPage: React.FC = () => {
@@ -10,7 +10,7 @@ export const DashboardPage: React.FC = () => {
   const page = useDashboardPage();
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4 md:gap-6">
       {page.loadError && (
         <p role="alert" className="text-sm text-destructive">
           {t("common.loadFailed")}
@@ -25,7 +25,7 @@ export const DashboardPage: React.FC = () => {
         monthIncome={page.monthIncome}
         monthExpense={page.monthExpense}
       />
-      <ScanReceiptCard />
+      <CashFlowChart transactions={page.transactions} />
       <RecentTransactionsCard transactions={page.recentTransactions} />
     </div>
   );

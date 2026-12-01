@@ -18,9 +18,9 @@ export const TransactionList: React.FC<TransactionListProps> = ({ transactions, 
 
   return (
     // no inset of its own: the list lines up with the page header and filters on both sides
-    <Card className="gap-0 py-0 border-none ring-0 shadow-none bg-transparent backdrop-blur-none">
+    <Card className="gap-0 py-0 border-none ring-0 shadow-none bg-transparent">
       <CardContent className="space-y-4 px-0">
-        <div className="overflow-hidden rounded-3xl border border-white/30 bg-card backdrop-blur-xl divide-y divide-border dark:border-white/10">
+        <div className="overflow-hidden rounded-xl border bg-card divide-y divide-border">
           {loading ? (
             <RowsSkeleton count={8} />
           ) : transactions.length === 0 ? (

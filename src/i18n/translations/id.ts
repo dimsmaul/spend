@@ -31,12 +31,10 @@ export const id: TranslationDictionary = {
     advisor: "Advisor",
     members: "Anggota",
     profile: "Profil",
-  },
-  pwa: {
-    title: "Install Aplikasi Spend",
-    description: "Akses cepat dari layar utama dan bekerja tanpa koneksi internet (offline).",
-    later: "Nanti",
-    install: "Install",
+    quickAdd: "Transaksi Baru",
+    groupMain: "Harian",
+    groupMoney: "Keuangan",
+    groupInsight: "Analisis",
   },
   common: {
     theme: "Tema",

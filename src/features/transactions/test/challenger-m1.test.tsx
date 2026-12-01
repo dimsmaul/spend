@@ -222,7 +222,7 @@ describe("Adversarial Empirical Verification: Requirement R2 (Tabs Mode Switchin
     fireEvent.click(ulangiButton);
 
     // Verify it returned to upload state AND preserved Fast mode!
-    expect(screen.getByText("Buka Kamera atau Pilih Foto Struk")).toBeDefined();
+    expect(screen.getByText("Pilih Foto Struk")).toBeDefined();
     expect(screen.getByTestId("tab-mode-fast").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText(/OCR Tesseract.js \(Lokal\) • Ekstraksi Instan Tanpa AI/i)).toBeDefined();
   });

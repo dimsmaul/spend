@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useInfiniteList } from "@/hooks/use-infinite-list";
 import { useTransactions, useDeleteTransaction } from "../query/queries";
@@ -26,15 +26,6 @@ export function useTransactionsPage() {
   const createForm = useCreateTransactionForm(wallets, goals, initialAction === "add");
   const scan = useScanReceipt(wallets, goals, initialAction === "scan");
   const editForm = useEditTransactionForm(wallets, goals);
-
-  // The bottom tab bar's camera button navigates here with a fresh `openScan` stamp, also when already on this page.
-  const location = useLocation();
-  const openScanStamp = (location.state as { openScan?: number } | null)?.openScan;
-  const openScan = scan.open;
-  useEffect(() => {
-    if (openScanStamp) openScan();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new stamp re-opens it
-  }, [openScanStamp]);
 
   const filteredTransactions = transactions.filter((t) => filter === "ALL" || t.type === filter);
 

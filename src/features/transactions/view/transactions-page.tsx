@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, Camera } from "lucide-react";
+import { Plus, ReceiptText } from "lucide-react";
 import { FinancialCalendar } from "@/features/calendar";
 import { Button } from "@/components/ui/button";
 import { CalculatorModal } from "@/components/calculator/CalculatorModal";
@@ -28,10 +28,9 @@ export const TransactionsPage: React.FC = () => {
         </div>
 
         {/* Add on the left, List/Calendar on the right: one row, space between */}
-        <div className="flex w-full items-center justify-between gap-2 lg:w-auto lg:justify-end">
-          {/* phones scan from the camera button in the bottom tab bar */}
-          <Button onClick={scan.open} variant="outline" className="hidden gap-1.5 lg:inline-flex">
-            <Camera className="h-4 w-4" /> {t("transactions.scanReceipt")}
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto lg:justify-end">
+          <Button onClick={scan.open} variant="outline" className="gap-1.5">
+            <ReceiptText className="h-4 w-4" /> {t("transactions.scanReceipt")}
           </Button>
 
           <Button onClick={createForm.open} className="gap-1.5">

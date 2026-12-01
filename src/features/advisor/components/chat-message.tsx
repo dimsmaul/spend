@@ -1,5 +1,5 @@
 import React from "react";
-import { Bot, User } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import type { AIAdvisorMessage } from "@/types";
 
 interface ChatMessageProps {
@@ -7,30 +7,31 @@ interface ChatMessageProps {
   locale: string;
 }
 
-export const ChatMessage: React.FC<ChatMessageProps> = ({ message: m, locale }) => (
-  <div
-    className={`flex gap-3 max-w-[85%] ${m.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"}`}
-  >
-    <div className="flex h-8 w-8 items-center justify-center rounded-full border bg-muted text-muted-foreground shrink-0 text-xs">
-      {m.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-    </div>
+/** The user's words sit in a bubble on the right; answers read as plain text beside the advisor's mark. */
+export const ChatMessage: React.FC<ChatMessageProps> = ({ message: m, locale }) => {
+  const isUser = m.role === "user";
+  const time = new Date(m.created_at).toLocaleTimeString(locale === "id" ? "id-ID" : "en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
-    <div
-      className={`rounded-lg p-3 text-sm leading-relaxed ${
-        m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground border"
-      }`}
-    >
-      <p className="whitespace-pre-line">{m.text}</p>
-      <span
-        className={`text-[10px] mt-1.5 block text-right ${
-          m.role === "user" ? "text-primary-foreground/70" : "text-muted-foreground"
-        }`}
-      >
-        {new Date(m.created_at).toLocaleTimeString(locale === "id" ? "id-ID" : "en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
-      </span>
+  return (
+    <div className={isUser ? "ml-auto flex max-w-[85%] flex-col items-end gap-1" : "flex gap-3"}>
+      {!isUser && (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Sparkles className="size-4" />
+        </span>
+      )}
+      <div className={`flex min-w-0 flex-col gap-1 ${isUser ? "items-end" : "pt-1.5"}`}>
+        <p
+          className={`text-sm leading-relaxed break-words whitespace-pre-line ${
+            isUser ? "rounded-2xl rounded-br-sm bg-muted px-4 py-2.5" : ""
+          }`}
+        >
+          {m.text}
+        </p>
+        <span className="text-[10px] text-muted-foreground">{time}</span>
+      </div>
     </div>
-  </div>
-);
+  );
+};

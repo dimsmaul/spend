@@ -31,12 +31,10 @@ export const en: TranslationDictionary = {
     advisor: "Advisor",
     members: "Members",
     profile: "Profile",
-  },
-  pwa: {
-    title: "Install the Spend App",
-    description: "Quick access from your home screen, and works without an internet connection (offline).",
-    later: "Later",
-    install: "Install",
+    quickAdd: "New Transaction",
+    groupMain: "Daily",
+    groupMoney: "Money",
+    groupInsight: "Insights",
   },
   common: {
     theme: "Theme",

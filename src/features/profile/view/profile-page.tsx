@@ -10,7 +10,6 @@ import { ProfileSecurityCard } from "../components/profile-security-card";
 import { ProfileMembersCard } from "../components/profile-members-card";
 import { ProfileSessionCard } from "../components/profile-session-card";
 import { ProfileBackupCard } from "../components/profile-backup-card";
-import { ProfilePwaCard } from "../components/profile-pwa-card";
 import { PinDialog } from "../components/pin-dialog";
 
 export const ProfilePage: React.FC = () => {
@@ -49,11 +48,6 @@ export const ProfilePage: React.FC = () => {
         onLogin={page.goToLogin}
       />
       <ProfileBackupCard onExportJson={page.exportJson} onExportCsv={page.exportCsv} />
-      <ProfilePwaCard
-        isStandalone={page.isStandalone}
-        isInstallable={page.isInstallable}
-        onInstall={() => page.promptToInstall()}
-      />
 
       <PinDialog state={pinForm} />
 

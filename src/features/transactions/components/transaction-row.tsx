@@ -23,7 +23,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
       className="flex items-center justify-between py-3 px-3 gap-3 cursor-pointer hover:bg-muted/40 transition-colors group"
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/40 bg-white/30 dark:border-white/10 dark:bg-white/5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-muted">
           {tx.type === "INCOME" ? (
             <ArrowDownLeft className="h-4 w-4 text-foreground" />
           ) : (

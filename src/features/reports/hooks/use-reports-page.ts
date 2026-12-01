@@ -9,7 +9,6 @@ export function useReportsPage() {
   const income = transactions.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
   const expense = transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);
   const netSavings = Math.max(0, income - expense);
-  const savingsRate = income > 0 ? Math.round((netSavings / income) * 100) : 0;
 
   // Category breakdown calculation
   const categoryMap = new Map<string, number>();
@@ -31,5 +30,5 @@ export function useReportsPage() {
     netSavings: netSavings || 10150000,
   };
 
-  return { period, savingsRate, categoryBreakdown, cashflow };
+  return { period, categoryBreakdown, cashflow };
 }

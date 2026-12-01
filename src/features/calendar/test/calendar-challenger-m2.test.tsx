@@ -934,31 +934,6 @@ describe("Challenger Suite 5: Invariants & Architectural Layout Compliance", () 
     });
   });
 
-  it("preserves mobile bottom navigation tabs in AppLayout without investments (CRITICAL INVARIANT)", () => {
-    const queryClient = createTestQueryClient();
-
-    const { container } = render(
-      <QueryClientProvider client={queryClient}>
-        <AuthContext.Provider value={createMockAuthContext({ user: mockUser })}>
-          <MemoryRouter initialEntries={["/calendar"]}>
-            <AppLayout>
-              <div>Calendar Content</div>
-            </AppLayout>
-          </MemoryRouter>
-        </AuthContext.Provider>
-      </QueryClientProvider>
-    );
-
-    const bottomNav = container.querySelector("nav.lg\\:hidden.fixed.bottom-0");
-    expect(bottomNav).not.toBeNull();
-
-    const links = bottomNav?.querySelectorAll("a");
-    expect(links!.length).toBe(4);
-
-    const labels = Array.from(links!).map((link) => link.textContent?.trim());
-    expect(labels).toEqual(["Dashboard", "Budget", "Transaksi", "Inbox"]);
-  });
-
   it("verifies grid accessibility semantics (role=grid, role=gridcell, role=columnheader)", () => {
     const { container } = render(
       <FinancialCalendar

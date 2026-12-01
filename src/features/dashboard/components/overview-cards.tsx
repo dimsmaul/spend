@@ -1,6 +1,7 @@
 import React from "react";
-import { Wallet, ArrowLeftRight, PiggyBank } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PiggyBank, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useI18n } from "@/i18n";
 
@@ -14,6 +15,10 @@ interface OverviewCardsProps {
   monthExpense: number;
 }
 
+const VALUE = "text-2xl font-semibold tabular-nums @[250px]/card:text-3xl";
+const FOOTER = "flex-col items-start gap-1.5 text-sm";
+
+/** The four summary cards, laid out like shadcn's dashboard-01 section cards. */
 export const OverviewCards: React.FC<OverviewCardsProps> = ({
   netWorth,
   totalCash,
@@ -24,60 +29,72 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
   monthExpense,
 }) => {
   const { t, formatCurrency } = useI18n();
+  const cashFlow = monthIncome - monthExpense;
+
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">{t("dashboard.netWorth")}</CardTitle>
-          <Wallet className="h-4 w-4 text-muted-foreground" />
+    <div className="grid grid-cols-1 gap-4 *:data-[slot=card]:bg-linear-to-t *:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card *:data-[slot=card]:shadow-xs @xl/main:grid-cols-2 @5xl/main:grid-cols-4 dark:*:data-[slot=card]:bg-card">
+      <Card className="@container/card">
+        <CardHeader>
+          <CardDescription>{t("dashboard.netWorth")}</CardDescription>
+          <CardTitle className={VALUE}>{formatCurrency(netWorth)}</CardTitle>
+          <CardAction>
+            <Wallet className="size-4 text-muted-foreground" />
+          </CardAction>
         </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{formatCurrency(netWorth)}</div>
-          <p className="text-xs text-muted-foreground mt-1">
+        <CardFooter className={FOOTER}>
+          <div className="text-muted-foreground">
             {t("dashboard.liquidCash", { amount: formatCurrency(totalCash) })}
-          </p>
-        </CardContent>
+          </div>
+        </CardFooter>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">{t("dashboard.monthBudget")}</CardTitle>
-          <PiggyBank className="h-4 w-4 text-muted-foreground" />
+      <Card className="@container/card">
+        <CardHeader>
+          <CardDescription>{t("dashboard.monthBudget")}</CardDescription>
+          <CardTitle className={VALUE}>{formatCurrency(spentBudget)}</CardTitle>
+          <CardAction>
+            <Badge variant="outline">
+              <PiggyBank />
+              {budgetPercentage}%
+            </Badge>
+          </CardAction>
         </CardHeader>
-        <CardContent className="space-y-2">
-          <div className="flex items-baseline justify-between">
-            <div className="text-2xl font-bold">{formatCurrency(spentBudget)}</div>
-            <span className="text-xs text-muted-foreground">
-              {t("dashboard.limit", { amount: formatCurrency(targetBudget) })}
-            </span>
-          </div>
-          <Progress value={budgetPercentage} className="h-2" />
-          <div className="flex justify-between text-xs text-muted-foreground">
+        <CardFooter className={FOOTER}>
+          <Progress value={budgetPercentage} className="w-full" />
+          <div className="flex w-full flex-wrap justify-between gap-x-2 text-muted-foreground">
+            <span>{t("dashboard.limit", { amount: formatCurrency(targetBudget) })}</span>
             <span>{t("dashboard.left", { amount: formatCurrency(targetBudget - spentBudget) })}</span>
-            <span>{budgetPercentage}%</span>
           </div>
-        </CardContent>
+        </CardFooter>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">{t("dashboard.cashFlow")}</CardTitle>
-          <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
+      <Card className="@container/card">
+        <CardHeader>
+          <CardDescription>{t("dashboard.monthIncome")}</CardDescription>
+          <CardTitle className={VALUE}>{formatCurrency(monthIncome)}</CardTitle>
+          <CardAction>
+            <TrendingUp className="size-4 text-muted-foreground" />
+          </CardAction>
         </CardHeader>
-        <CardContent>
-          <div
-            className={`text-2xl font-bold ${
-              monthIncome - monthExpense >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
-            }`}
-          >
-            {monthIncome - monthExpense >= 0 ? "+" : "-"}
-            {formatCurrency(Math.abs(monthIncome - monthExpense))}
+        <CardFooter className={FOOTER}>
+          <div className="text-muted-foreground">{t("dashboard.thisPeriod")}</div>
+        </CardFooter>
+      </Card>
+
+      <Card className="@container/card">
+        <CardHeader>
+          <CardDescription>{t("dashboard.monthExpense")}</CardDescription>
+          <CardTitle className={VALUE}>{formatCurrency(monthExpense)}</CardTitle>
+          <CardAction>
+            <TrendingDown className="size-4 text-muted-foreground" />
+          </CardAction>
+        </CardHeader>
+        <CardFooter className={FOOTER}>
+          <div className="text-muted-foreground">
+            {t("dashboard.cashFlow")}: {cashFlow >= 0 ? "+" : "-"}
+            {formatCurrency(Math.abs(cashFlow))}
           </div>
-          <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-            <span>{t("dashboard.cashFlowIncome", { amount: formatCurrency(monthIncome) })}</span>
-            <span>{t("dashboard.cashFlowExpense", { amount: formatCurrency(monthExpense) })}</span>
-          </div>
-        </CardContent>
+        </CardFooter>
       </Card>
     </div>
   );

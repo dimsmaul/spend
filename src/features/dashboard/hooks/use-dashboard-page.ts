@@ -41,6 +41,7 @@ export function useDashboardPage() {
     targetBudget,
     spentBudget,
     budgetPercentage,
+    transactions,
     recentTransactions,
   };
 }

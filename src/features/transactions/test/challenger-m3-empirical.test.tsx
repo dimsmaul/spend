@@ -203,7 +203,7 @@ describe("Empirical Challenger M3: Adversarial Validation of TransactionsPage (R
       expect(listContainer).toBeDefined();
       expect(listContainer!.className).toContain("divide-y");
       expect(listContainer!.className).toContain("divide-border");
-      expect(listContainer!.className).toContain("rounded-3xl");
+      expect(listContainer!.className).toContain("rounded-xl");
       expect(listContainer!.className).toContain("border");
       expect(listContainer!.className).toContain("bg-card");
 

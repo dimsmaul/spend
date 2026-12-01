@@ -365,7 +365,7 @@ describe("Adversarial Empirical Challenger M3: Lifecycle, Presentation & Regress
       const divideContainer = container.querySelector(".divide-y.divide-border");
       expect(divideContainer).not.toBeNull();
       expect(divideContainer?.classList.contains("overflow-hidden")).toBe(true);
-      expect(divideContainer?.classList.contains("rounded-3xl")).toBe(true);
+      expect(divideContainer?.classList.contains("rounded-xl")).toBe(true);
       expect(divideContainer?.classList.contains("bg-card")).toBe(true);
     });
 

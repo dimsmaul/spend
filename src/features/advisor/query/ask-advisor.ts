@@ -1,0 +1,44 @@
+// Asks the real advisor (the `advisor` Edge Function), attaching only what was mentioned.
+import { fetchBudgets } from "@/features/budgets/query/budgets";
+import { fetchDebts } from "@/features/debts/query/debts";
+import { fetchGoals } from "@/features/goals/query/goals";
+import { fetchRecurringRules } from "@/features/recurring/query/recurring";
+import { fetchTransactions } from "@/features/transactions/query/transactions";
+import { fetchWallets } from "@/features/wallets/query/wallets";
+import { supabase } from "@/lib/supabase";
+import type { ContextData, Period } from "../domain/context";
+import type { MentionKind } from "../domain/mentions";
+
+/** Reads fresh data, and only for what was mentioned. */
+export async function loadContextData(kinds: MentionKind[], period: Period): Promise<ContextData> {
+  const wants = (kind: MentionKind) => kinds.includes(kind);
+  const [transactions, budgets, wallets, goals, debts, recurring] = await Promise.all([
+    wants("transactions") ? fetchTransactions() : undefined,
+    wants("budgets") ? fetchBudgets(period.label) : undefined,
+    // Transactions need wallet names too. The wallet list itself is only sent when mentioned.
+    wants("wallets") || wants("transactions") ? fetchWallets() : undefined,
+    wants("goals") ? fetchGoals() : undefined,
+    wants("debts") ? fetchDebts() : undefined,
+    wants("recurring") ? fetchRecurringRules() : undefined,
+  ]);
+  return { transactions, budgets, wallets, goals, debts, recurring };
+}
+
+/** Server error codes that have their own wording. */
+const KNOWN = ["not_signed_in", "not_allowed", "not_configured", "message_too_long", "context_too_long", "no_credit", "rate_limited"];
+
+/** A failure is thrown as an `advisor.errors.<code>` translation key. */
+export async function askAdvisor(input: {
+  message: string;
+  context: string;
+  history: { role: "user" | "model"; text: string }[];
+}): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("advisor", { body: input });
+  if (error) {
+    // For an HTTP error, `context` is the response.
+    const answer = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error(`advisor.errors.${KNOWN.includes(answer?.error) ? answer.error : "failed"}`);
+  }
+  if (typeof data?.reply !== "string") throw new Error("advisor.errors.failed");
+  return data.reply;
+}
