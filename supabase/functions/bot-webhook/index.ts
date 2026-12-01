@@ -1,4 +1,6 @@
 // Supabase Edge Function entry point. All the logic is in handler.ts. Setup: see README.md.
+import Anthropic from "npm:@anthropic-ai/sdk@1.9.0";
+
 import { createHandler } from "./handler.ts";
 
 declare const Deno: {
@@ -11,6 +13,7 @@ Deno.serve(
   createHandler({
     env: (name) => Deno.env.get(name),
     fetch,
+    anthropic: (apiKey) => new Anthropic({ apiKey }),
     background: (work) => EdgeRuntime.waitUntil(work),
   }),
 );

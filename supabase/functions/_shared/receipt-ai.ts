@@ -1,4 +1,5 @@
 // Asking the model to read a receipt, from recognised text or from the photo itself.
+import type { Ai } from "./ai.ts";
 import { askModel, fail, type Deps } from "./gate.ts";
 
 /** Reasoning counts against this too, and a long receipt lists many items. */
@@ -18,7 +19,8 @@ export function readCategories(value: unknown): string[] {
   return names.length ? names : DEFAULT_CATEGORIES;
 }
 
-const systemPrompt = (source: string, categories: string[]) => `You read ${source} of a shop receipt, usually Indonesian, for a money app.
+const systemPrompt = (source: string, categories: string[]) => `You read ${source} of a shop receipt, or of a payment or transfer confirmation from a banking or
+e-wallet app, usually Indonesian, for a money app.
 Answer with one JSON object and nothing else:
 {"storeName": string, "date": "YYYY-MM-DD" or null, "total": integer or null,
  "items": [{"name": string, "price": integer}], "category": string}
@@ -26,6 +28,10 @@ Answer with one JSON object and nothing else:
 Rules:
 - total and price are whole rupiah: no "Rp", no thousands separators.
 - total is the amount the buyer had to pay, not the cash handed over and not the change.
+- On a payment or transfer confirmation, total is the full amount that left the account, with the
+  admin fee. It is never a remaining balance, a reference number or an account number.
+- storeName is the merchant, or for a transfer the person or business that was paid; not the
+  sender and not the banking app.
 - If the date or the total cannot be read, use null. Never guess and never use today's date.
 - Dates on Indonesian receipts are day first.
 - items has only things bought: no tax (PPN/PB1), service charge, discount, rounding, payment, change or total lines.
@@ -49,7 +55,7 @@ function readJson(answer: string): Record<string, unknown> | null {
 /** Returns the model's fields (not yet checked), or the response that explains the failure. */
 export async function extractReceipt(
   deps: Deps,
-  key: string,
+  ai: Ai,
   input: { text: string } | { imageUrl: string },
   categories: string[],
 ): Promise<Record<string, unknown> | Response> {
@@ -60,12 +66,13 @@ export async function extractReceipt(
   const source = "text" in input ? "the raw OCR text, between <receipt> and </receipt>," : "the photo";
   const answer = await askModel(
     deps,
-    key,
+    ai,
     [
       { role: "system", content: systemPrompt(source, categories) },
       { role: "user", content },
     ],
-    { max_tokens: MAX_TOKENS, temperature: 0 },
+    // Copying fields off a receipt needs little thought.
+    { max_tokens: MAX_TOKENS, temperature: 0, effort: "low" },
   );
   if (typeof answer !== "string") return answer;
   return readJson(answer) ?? fail(502, "bad_answer");

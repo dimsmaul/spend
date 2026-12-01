@@ -1,11 +1,15 @@
-// What every AI function shares: who may call it, and how it talks to OpenRouter.
-// The API key only exists here. Kept free of Deno APIs so it can be tested anywhere.
+// What every AI function shares: who may call it, and how it talks to the AI provider.
+// API keys only exist here. Kept free of Deno APIs so it can be tested anywhere.
+import { askAnthropic, type AnthropicClient } from "./anthropic.ts";
+import { resolveAi, type Ai } from "./ai.ts";
 
-export const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+export { DEFAULT_MODEL } from "./ai.ts";
 
 export interface Deps {
   env: (name: string) => string | undefined;
   fetch: typeof fetch;
+  /** Builds the official Anthropic SDK client; `index.ts` supplies it. */
+  anthropic?: (apiKey: string) => AnthropicClient;
 }
 
 const CORS = {
@@ -58,11 +62,11 @@ export const emailList = (value: string | undefined) =>
 
 /**
  * Wraps a function so that only an allowed, signed-in user reaches it. `run` gets the request
- * body and the API key.
+ * body and the AI provider to use.
  */
 export function createGate(
   deps: Deps,
-  run: (body: any, key: string) => Promise<Response>,
+  run: (body: any, ai: Ai) => Promise<Response>,
 ) {
   return async function handle(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") return preflight();
@@ -75,28 +79,49 @@ export function createGate(
     const allowed = emailList(deps.env("ADVISOR_ALLOWED_EMAILS"));
     if (!allowed.includes(user.email)) return fail(403, "not_allowed");
 
-    const key = deps.env("OPENROUTER_API_KEY");
-    if (!key) return fail(500, "not_configured");
+    let ai: Ai | null;
+    try {
+      ai = await resolveAi(deps);
+    } catch {
+      // Not knowing which provider was chosen, nothing is sent to either.
+      return fail(500, "failed");
+    }
+    if (!ai) return fail(500, "not_configured");
 
-    return run(await request.json().catch(() => null), key);
+    return run(await request.json().catch(() => null), ai);
   };
+}
+
+export interface ModelMessage {
+  role: string;
+  /** Text, or a list of parts when it carries a picture. */
+  content: unknown;
+}
+
+export interface ModelOptions {
+  max_tokens: number;
+  /** OpenRouter only: Claude Haiku 5.5 rejects sampling settings. */
+  temperature?: number;
+  /** Anthropic only: how hard the model thinks. */
+  effort?: "low" | "medium" | "high";
 }
 
 /** One model call. Returns the answer text, or the response to send back instead. */
 export async function askModel(
   deps: Deps,
-  key: string,
-  /** `content` is text, or a list of parts when it carries a picture. */
-  messages: { role: string; content: unknown }[],
-  options: Record<string, unknown>,
+  ai: Ai,
+  messages: ModelMessage[],
+  { effort, ...options }: ModelOptions,
 ): Promise<string | Response> {
+  if (ai.provider === "anthropic") return askAnthropic(deps, ai, messages, effort);
+
   let upstream: Response;
   try {
     upstream = await deps.fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${ai.key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: deps.env("OPENROUTER_MODEL") || DEFAULT_MODEL,
+        model: ai.model,
         messages,
         ...options,
         // Financial records: only providers that do not collect user data.

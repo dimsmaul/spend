@@ -6,12 +6,12 @@ import { extractReceipt, readCategories } from "../_shared/receipt-ai.ts";
 export const MAX_TEXT = 20_000;
 
 export function createHandler(deps: Deps) {
-  return createGate(deps, async (body, key) => {
+  return createGate(deps, async (body, ai) => {
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text) return fail(400, "empty_message");
     if (text.length > MAX_TEXT) return fail(400, "message_too_long");
 
-    const receipt = await extractReceipt(deps, key, { text }, readCategories(body?.categories));
+    const receipt = await extractReceipt(deps, ai, { text }, readCategories(body?.categories));
     // The app checks every field again before showing it.
     return receipt instanceof Response ? receipt : reply(200, { receipt });
   });

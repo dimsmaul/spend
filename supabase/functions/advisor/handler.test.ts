@@ -3,6 +3,7 @@ import { createHandler, DEFAULT_MODEL, LIMITS } from "./handler";
 
 const baseEnv: Record<string, string> = {
   SUPABASE_URL: "https://project.example",
+  SUPABASE_SERVICE_ROLE_KEY: "service",
   OPENROUTER_API_KEY: "sk-or-test",
   ADVISOR_ALLOWED_EMAILS: " Owner@example.com , second@example.com",
 };
@@ -21,6 +22,8 @@ function setup(
       : options.user;
   const calls: { url: string; init: any }[] = [];
   const fakeFetch = (async (url: any, init: any) => {
+    // No AI choice saved: the OpenRouter secret is used.
+    if (String(url).includes("/rest/v1/bot_config")) return Response.json([]);
     calls.push({ url: String(url), init });
     if (String(url).endsWith("/auth/v1/user")) {
       return user ? Response.json(user) : new Response("no", { status: 401 });

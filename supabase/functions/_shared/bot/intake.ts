@@ -1,4 +1,5 @@
 // What every platform does with a message: link a chat, or turn a photo into an inbox draft.
+import { resolveAi } from "../ai.ts";
 import type { Deps } from "../gate.ts";
 import { extractReceipt, readCategories } from "../receipt-ai.ts";
 import type { Platform } from "./config.ts";
@@ -141,8 +142,8 @@ export async function addReceipt(
   );
   if ((await counted.json()).length > DAILY_LIMIT) return TEXT.limit;
 
-  const key = deps.env("OPENROUTER_API_KEY");
-  if (!key) throw new Error("not_configured");
+  const ai = await resolveAi(deps);
+  if (!ai) throw new Error("not_configured");
   const bytes = await download();
   if (bytes.length > MAX_BYTES) return TEXT.tooBig;
   const type = imageType(bytes);
@@ -163,7 +164,7 @@ export async function addReceipt(
     const categories = readCategories((await rows.json()).map((row: { name: string }) => row.name));
     const answer = await extractReceipt(
       deps,
-      key,
+      ai,
       { imageUrl: `data:${type.mime};base64,${toBase64(bytes)}` },
       categories,
     );

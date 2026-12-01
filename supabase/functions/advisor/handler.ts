@@ -1,4 +1,4 @@
-// The advisor's server side: forwards an allowed user's question to OpenRouter.
+// The advisor's server side: forwards an allowed user's question to the chosen AI provider.
 // Kept free of Deno APIs so it can be tested anywhere.
 import { askModel, createGate, fail, reply, type Deps } from "../_shared/gate.ts";
 
@@ -36,7 +36,7 @@ function readBody(body: any): { message: string; context: string; history: Histo
 }
 
 export function createHandler(deps: Deps) {
-  return createGate(deps, async (body, key) => {
+  return createGate(deps, async (body, ai) => {
     const input = readBody(body);
     if (typeof input === "string") return fail(400, input);
 
@@ -46,7 +46,7 @@ export function createHandler(deps: Deps) {
 
     const answer = await askModel(
       deps,
-      key,
+      ai,
       [
         { role: "system", content: SYSTEM_PROMPT },
         ...input.history.map((item) => ({

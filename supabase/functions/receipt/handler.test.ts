@@ -4,6 +4,7 @@ import { createHandler, MAX_TEXT } from "./handler";
 function setup(options: { signedIn?: boolean; answer?: string } = {}) {
   const env: Record<string, string> = {
     SUPABASE_URL: "https://project.example",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
     OPENROUTER_API_KEY: "sk-or-test",
     ADVISOR_ALLOWED_EMAILS: "owner@example.com",
   };
@@ -14,6 +15,8 @@ function setup(options: { signedIn?: boolean; answer?: string } = {}) {
         ? new Response("no", { status: 401 })
         : Response.json({ email: "owner@example.com", email_confirmed_at: "2026-01-01" });
     }
+    // No AI choice saved: the OpenRouter secret is used.
+    if (String(url).includes("/rest/v1/bot_config")) return Response.json([]);
     providerBodies.push(JSON.parse(init.body));
     const content = options.answer ?? '{"storeName":"Toko","total":5000,"date":null}';
     return Response.json({ choices: [{ message: { content } }] });
