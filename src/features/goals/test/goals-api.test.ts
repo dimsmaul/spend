@@ -54,18 +54,20 @@ describe("D. Goals", () => {
     const tx = (type: "INCOME" | "EXPENSE", amount: number) =>
       createTransaction({ type, amount, category: "x", description: "x", wallet_id: "w", goal_id: "g" });
 
-    it("income attributed to a goal raises BOTH: wallet 10jt + 5jt -> 15jt, goal 0 -> 5jt", async () => {
+    it("income cannot be linked to a goal: wallet 10jt + 5jt -> 15jt, goal stays 0, goal_id null", async () => {
       setup(10_000_000, 0);
-      await tx("INCOME", 5_000_000);
+      const created = await tx("INCOME", 5_000_000);
       expect(w()).toBe(15_000_000);
-      expect(g()).toBe(5_000_000);
+      expect(g()).toBe(0);
+      expect(created.goal_id).toBeNull();
+      expect(fakeSupabase.tables.transactions[0].goal_id).toBeNull();
     });
 
-    it("expense attributed to a goal lowers BOTH: wallet 15jt, goal 5jt, -2jt -> 13jt / 3jt", async () => {
+    it("expense saved into a goal moves wallet down and goal up: wallet 15jt, goal 5jt, 2jt -> 13jt / 7jt", async () => {
       setup(15_000_000, 5_000_000);
       await tx("EXPENSE", 2_000_000);
       expect(w()).toBe(13_000_000);
-      expect(g()).toBe(3_000_000);
+      expect(g()).toBe(7_000_000);
     });
 
     it("editing the amount adjusts both by the net difference, deleting restores both", async () => {
@@ -74,25 +76,25 @@ describe("D. Goals", () => {
 
       await updateTransaction({ id: created.id, amount: 3_000_000 }); // 1jt more expense
       expect(w()).toBe(12_000_000);
-      expect(g()).toBe(2_000_000);
+      expect(g()).toBe(8_000_000);
 
       await updateTransaction({ id: created.id, amount: 500_000 }); // back down
       expect(w()).toBe(14_500_000);
-      expect(g()).toBe(4_500_000);
+      expect(g()).toBe(5_500_000);
 
       await deleteTransaction(created.id);
       expect(w()).toBe(15_000_000);
       expect(g()).toBe(5_000_000);
     });
 
-    it("an expense may drive the goal negative (wallet borrows from it); delete restores", async () => {
-      setup(1_000_000, 200_000);
+    it("an expense may drive the wallet negative while raising the goal; delete restores", async () => {
+      setup(200_000, 100_000);
       const created = await tx("EXPENSE", 700_000);
-      expect(g()).toBe(-500_000);
-      expect(w()).toBe(300_000);
+      expect(g()).toBe(800_000);
+      expect(w()).toBe(-500_000);
       await deleteTransaction(created.id);
-      expect(g()).toBe(200_000);
-      expect(w()).toBe(1_000_000);
+      expect(g()).toBe(100_000);
+      expect(w()).toBe(200_000);
     });
   });
 
@@ -102,9 +104,9 @@ describe("D. Goals", () => {
     expect(walletRow(BCA).goal_ids).toEqual([]);
   });
 
-  it("goal attribution: EXPENSE decreases, INCOME increases, update nets the difference, delete reverses", async () => {
+  it("goal attribution: EXPENSE increases, update nets the difference, flip to INCOME reverses and unlinks, delete reverses", async () => {
     const tx = await createTransaction({
-      type: "INCOME",
+      type: "EXPENSE",
       amount: 1000,
       category: "Gaji",
       description: "x",
@@ -112,15 +114,16 @@ describe("D. Goals", () => {
       goal_id: "g1",
     });
     expect(goalRow("g1").current_amount).toBe(18500000 + 1000);
-    expect(walletRow(BCA).balance).toBe(14500000 + 1000);
+    expect(walletRow(BCA).balance).toBe(14500000 - 1000);
 
     await updateTransaction({ id: tx.id, amount: 1500 });
     expect(goalRow("g1").current_amount).toBe(18500000 + 1500);
-    expect(walletRow(BCA).balance).toBe(14500000 + 1500);
-
-    await updateTransaction({ id: tx.id, type: "EXPENSE" });
-    expect(goalRow("g1").current_amount).toBe(18500000 - 1500);
     expect(walletRow(BCA).balance).toBe(14500000 - 1500);
+
+    const flipped = await updateTransaction({ id: tx.id, type: "INCOME" });
+    expect(flipped.goal_id).toBeNull();
+    expect(goalRow("g1").current_amount).toBe(18500000);
+    expect(walletRow(BCA).balance).toBe(14500000 + 1500);
 
     await deleteTransaction(tx.id);
     expect(goalRow("g1").current_amount).toBe(18500000);
@@ -129,7 +132,7 @@ describe("D. Goals", () => {
 
   it("a failing goal adjustment rolls back the new transaction and the wallet change", async () => {
     await expect(
-      createTransaction({ type: "INCOME", amount: 50, category: "x", description: "x", wallet_id: BCA, goal_id: "ghost" })
+      createTransaction({ type: "EXPENSE", amount: 50, category: "x", description: "x", wallet_id: BCA, goal_id: "ghost" })
     ).rejects.toThrow("goals.errors.notFound");
     expect(walletRow(BCA).balance).toBe(14500000);
     expect(fakeSupabase.tables.transactions).toHaveLength(4);

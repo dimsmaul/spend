@@ -33,44 +33,44 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       // Attribution deltas for 0 amount should be empty
       const deltas = calculateGoalAttributionDeltas({
         oldGoalId: "g1",
-        oldType: "INCOME",
+        oldType: "EXPENSE",
         oldAmount: 0,
         newGoalId: "g1",
-        newType: "INCOME",
+        newType: "EXPENSE",
         newAmount: 0,
       });
       expect(deltas).toEqual({});
     });
 
     it("accurately computes smallest unit (1 IDR)", () => {
-      expect(calculateGoalContribution("INCOME", 1, "g1")).toBe(1);
-      expect(calculateGoalContribution("EXPENSE", 1, "g1")).toBe(-1);
+      expect(calculateGoalContribution("INCOME", 1, "g1")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", 1, "g1")).toBe(1);
 
       // Switching from 1 to 2
-      expect(calculateSameGoalDelta("INCOME", 1, "INCOME", 2, "g1")).toBe(1);
+      expect(calculateSameGoalDelta("EXPENSE", 1, "EXPENSE", 2, "g1")).toBe(1);
       // Switching from INCOME 1 to EXPENSE 1
-      expect(calculateSameGoalDelta("INCOME", 1, "EXPENSE", 1, "g1")).toBe(-2);
+      expect(calculateSameGoalDelta("INCOME", 1, "EXPENSE", 1, "g1")).toBe(1);
     });
 
     it("accurately handles extreme numbers (1 Trillion = 10^12 IDR) without overflow", () => {
       const ONE_TRILLION = 1_000_000_000_000;
       const TWO_TRILLION = 2_000_000_000_000;
 
-      expect(calculateGoalContribution("INCOME", ONE_TRILLION, "g-mega")).toBe(ONE_TRILLION);
-      expect(calculateGoalContribution("EXPENSE", ONE_TRILLION, "g-mega")).toBe(-ONE_TRILLION);
+      expect(calculateGoalContribution("INCOME", ONE_TRILLION, "g-mega")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", ONE_TRILLION, "g-mega")).toBe(ONE_TRILLION);
 
       // Delta: 1T -> 2T
-      const deltaInc = calculateSameGoalDelta("INCOME", ONE_TRILLION, "INCOME", TWO_TRILLION, "g-mega");
+      const deltaInc = calculateSameGoalDelta("EXPENSE", ONE_TRILLION, "EXPENSE", TWO_TRILLION, "g-mega");
       expect(deltaInc).toBe(ONE_TRILLION);
 
-      // Delta: INCOME 1T -> EXPENSE 1T
-      const deltaFlip = calculateSameGoalDelta("INCOME", ONE_TRILLION, "EXPENSE", ONE_TRILLION, "g-mega");
-      expect(deltaFlip).toBe(-TWO_TRILLION);
+      // Delta: EXPENSE 1T -> INCOME 1T
+      const deltaFlip = calculateSameGoalDelta("EXPENSE", ONE_TRILLION, "INCOME", ONE_TRILLION, "g-mega");
+      expect(deltaFlip).toBe(-ONE_TRILLION);
 
       // Attribution deltas across goals at trillion scale
       const switchDeltas = calculateGoalAttributionDeltas({
         oldGoalId: "g-old",
-        oldType: "INCOME",
+        oldType: "EXPENSE",
         oldAmount: ONE_TRILLION,
         newGoalId: "g-new",
         newType: "EXPENSE",
@@ -78,7 +78,7 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       });
       expect(switchDeltas).toEqual({
         "g-old": -ONE_TRILLION,
-        "g-new": -TWO_TRILLION,
+        "g-new": TWO_TRILLION,
       });
     });
 
@@ -87,10 +87,10 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       const amount2 = 5678.94;
       const expectedDiff = Number((amount2 - amount1).toFixed(2));
 
-      expect(calculateGoalContribution("INCOME", amount1, "g-float")).toBe(1234.56);
-      expect(calculateGoalContribution("EXPENSE", amount1, "g-float")).toBe(-1234.56);
+      expect(calculateGoalContribution("INCOME", amount1, "g-float")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", amount1, "g-float")).toBe(1234.56);
 
-      const delta = calculateSameGoalDelta("INCOME", amount1, "INCOME", amount2, "g-float");
+      const delta = calculateSameGoalDelta("EXPENSE", amount1, "EXPENSE", amount2, "g-float");
       expect(Math.abs(delta - expectedDiff)).toBeLessThan(1e-9);
     });
 
@@ -101,8 +101,8 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       expect(calculateGoalContribution("EXPENSE", NaN, "g1")).toBe(0);
 
       // String coercions
-      expect(calculateGoalContribution("INCOME", "50000" as any, "g1")).toBe(50000);
-      expect(calculateGoalContribution("INCOME", "invalid" as any, "g1")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", "50000" as any, "g1")).toBe(50000);
+      expect(calculateGoalContribution("EXPENSE", "invalid" as any, "g1")).toBe(0);
     });
   });
 
@@ -122,40 +122,40 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       fakeSupabase.tables.transactions = [];
     };
 
-    it("allows goal balance to go into deficit (negative) when expense exceeds current amount", async () => {
+    it("keeps a goal in deficit (negative) when a saved expense does not cover it", async () => {
       seedDeficitDb();
+      goalRow("g-small").current_amount = -150000;
 
-      // Starting at 50,000, expense 200,000 => current_amount becomes -150,000
+      // Starting at -150,000, expense 100,000 => current_amount becomes -50,000 (not clamped)
       await createTransaction({
         type: "EXPENSE",
-        amount: 200000,
+        amount: 100000,
         category: "Belanja",
-        description: "Deficit trigger",
+        description: "Deficit partial recovery",
         wallet_id: "w-cash",
         goal_id: "g-small",
       });
 
-      expect(goalRow("g-small").current_amount).toBe(-150000);
+      expect(goalRow("g-small").current_amount).toBe(-50000);
     });
 
-    it("recovering from deficit via INCOME accurately tracks mathematical balance", () => {
+    it("recovering from deficit via EXPENSE accurately tracks mathematical balance, INCOME has no effect", () => {
       let balance = -150000;
 
-      // Income of 200,000 brings balance back to +50,000
-      const incomeContrib = calculateGoalContribution("INCOME", 200000, "g-small");
-      balance += incomeContrib;
+      // Saving 200,000 brings balance back to +50,000
+      const expContrib = calculateGoalContribution("EXPENSE", 200000, "g-small");
+      balance += expContrib;
       expect(balance).toBe(50000);
 
-      // Another expense of 100,000 brings balance to -50,000
-      const expContrib = calculateGoalContribution("EXPENSE", 100000, "g-small");
-      balance += expContrib;
-      expect(balance).toBe(-50000);
+      // Income of 100,000 leaves it at +50,000
+      const incomeContrib = calculateGoalContribution("INCOME", 100000, "g-small");
+      balance += incomeContrib;
+      expect(balance).toBe(50000);
     });
 
-    it("deficit deletion strictly reverses to baseline without truncation", async () => {
-      // Goal starts at 0, has an expense of 75,000 (balance -75,000)
+    it("deletion reverses into deficit without truncation", async () => {
+      // Goal is at 0 while a 75,000 expense is still linked to it => deleting it gives -75,000
       seedDeficitDb();
-      goalRow("g-zero").current_amount = -75000;
       fakeSupabase.tables.transactions.push({
         id: "tx-deficit-del",
         type: "EXPENSE",
@@ -168,7 +168,7 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       });
 
       await deleteTransaction("tx-deficit-del");
-      expect(goalRow("g-zero").current_amount).toBe(0);
+      expect(goalRow("g-zero").current_amount).toBe(-75000);
     });
   });
 
@@ -257,7 +257,7 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
         newAmount: 400000,
       });
       goals.gA += d1.gA;
-      expect(goals.gA).toBe(4600000);
+      expect(goals.gA).toBe(5400000);
 
       // Step 2: Switch to gB and change amount to 600,000
       const d2 = calculateGoalAttributionDeltas({
@@ -271,15 +271,15 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       goals.gA += d2.gA;
       goals.gB += d2.gB;
       expect(goals.gA).toBe(baselines.gA); // gA restored!
-      expect(goals.gB).toBe(2400000);
+      expect(goals.gB).toBe(3600000);
 
-      // Step 3: Switch to gC and flip type to INCOME 1,500,000
+      // Step 3: Switch to gC and change amount to 1,500,000
       const d3 = calculateGoalAttributionDeltas({
         oldGoalId: "gB",
         oldType: "EXPENSE",
         oldAmount: 600000,
         newGoalId: "gC",
-        newType: "INCOME",
+        newType: "EXPENSE",
         newAmount: 1500000,
       });
       goals.gB += d3.gB;
@@ -287,10 +287,10 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       expect(goals.gB).toBe(baselines.gB); // gB restored!
       expect(goals.gC).toBe(2500000);
 
-      // Step 4: Unlink from goal (goal_id: null)
+      // Step 4: Flip to INCOME, which unlinks the goal
       const d4 = calculateGoalAttributionDeltas({
         oldGoalId: "gC",
-        oldType: "INCOME",
+        oldType: "EXPENSE",
         oldAmount: 1500000,
         newGoalId: null,
         newType: "INCOME",
@@ -302,20 +302,20 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       // At this point, ALL goals are back to baseline!
       expect(goals).toEqual(baselines);
 
-      // Step 5: Re-link to gA as INCOME 800,000
+      // Step 5: Re-link to gA as EXPENSE 800,000
       const d5 = calculateGoalAttributionDeltas({
         oldGoalId: null,
         oldType: "INCOME",
         oldAmount: 1500000,
         newGoalId: "gA",
-        newType: "INCOME",
+        newType: "EXPENSE",
         newAmount: 800000,
       });
       goals.gA += d5.gA;
       expect(goals.gA).toBe(5800000);
 
       // Step 6: Delete transaction from gA
-      const d6 = -calculateGoalContribution("INCOME", 800000, "gA");
+      const d6 = -calculateGoalContribution("EXPENSE", 800000, "gA");
       goals.gA += d6;
 
       // Final: All goals perfectly returned to initial state
@@ -436,15 +436,15 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
       const falsyGoalIds = [null, undefined, "", "   ", "\t\n", "none"];
 
       for (const gid of falsyGoalIds) {
-        const contrib = calculateGoalContribution("INCOME", 100000, gid);
+        const contrib = calculateGoalContribution("EXPENSE", 100000, gid);
         expect(contrib).toBe(0);
 
         const deltas = calculateGoalAttributionDeltas({
           oldGoalId: gid,
-          oldType: "INCOME",
+          oldType: "EXPENSE",
           oldAmount: 100000,
           newGoalId: gid,
-          newType: "INCOME",
+          newType: "EXPENSE",
           newAmount: 200000,
         });
         expect(deltas).toEqual({});
@@ -453,8 +453,8 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
 
     it("verifies sentinel 'none' is exact lowercase; arbitrary string IDs are treated as goal identifiers", () => {
       // "none" is the UI sentinel; "NONE" or "other-id" are treated as regular goal IDs
-      expect(calculateGoalContribution("INCOME", 100000, "none")).toBe(0);
-      expect(calculateGoalContribution("INCOME", 100000, "custom-goal-id")).toBe(100000);
+      expect(calculateGoalContribution("EXPENSE", 100000, "none")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", 100000, "custom-goal-id")).toBe(100000);
     });
 
     it("isGoalConnectedToWallet handles unusual wallet.goal_ids shapes", () => {
@@ -528,7 +528,7 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
 
       const createdTxs: any[] = [];
 
-      // 1. Create 10 INCOME transactions of 50,000 on g-seq
+      // 1. Create 10 INCOME transactions of 50,000 requesting g-seq: stored unlinked, goal unmoved
       for (let i = 0; i < 10; i++) {
         const tx = await createTransaction({
           type: "INCOME",
@@ -540,7 +540,8 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
         });
         createdTxs.push(tx);
       }
-      expect(dbGoals["g-seq"].current_amount).toBe(1000000 + 10 * 50000); // 1,500,000
+      expect(dbGoals["g-seq"].current_amount).toBe(1000000);
+      expect(createdTxs.every((t) => t.goal_id === null)).toBe(true);
 
       // 2. Create 10 EXPENSE transactions of 30,000 on g-seq
       for (let i = 0; i < 10; i++) {
@@ -554,7 +555,7 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
         });
         createdTxs.push(tx);
       }
-      expect(dbGoals["g-seq"].current_amount).toBe(1500000 - 10 * 30000); // 1,200,000
+      expect(dbGoals["g-seq"].current_amount).toBe(1000000 + 10 * 30000); // 1,300,000
 
       // 3. Update the 10 INCOME transactions: double amount from 50,000 to 100,000
       for (let i = 0; i < 10; i++) {
@@ -563,17 +564,23 @@ describe("Milestone 1 Adversarial & Stress Challenge Harness", () => {
           amount: 100000,
         });
       }
-      expect(dbGoals["g-seq"].current_amount).toBe(1200000 + 10 * 50000); // 1,700,000
+      expect(dbGoals["g-seq"].current_amount).toBe(1300000); // income edits never move the goal
+
+      // Double the 10 EXPENSE amounts from 30,000 to 60,000
+      for (let i = 10; i < 20; i++) {
+        await updateTransaction({ id: createdTxs[i].id, amount: 60000 });
+      }
+      expect(dbGoals["g-seq"].current_amount).toBe(1300000 + 10 * 30000); // 1,600,000
 
       // 4. Update 5 of the EXPENSE transactions: unlink goal (goal_id: null)
-      // Unlinking EXPENSE 30,000 reverses it (+30,000 back to goal each)
+      // Unlinking EXPENSE 60,000 reverses it (-60,000 from goal each)
       for (let i = 10; i < 15; i++) {
         await updateTransaction({
           id: createdTxs[i].id,
           goal_id: null,
         });
       }
-      expect(dbGoals["g-seq"].current_amount).toBe(1700000 + 5 * 30000); // 1,850,000
+      expect(dbGoals["g-seq"].current_amount).toBe(1600000 - 5 * 60000); // 1,300,000
 
       // 5. Delete all 20 transactions in reverse order
       for (let i = createdTxs.length - 1; i >= 0; i--) {

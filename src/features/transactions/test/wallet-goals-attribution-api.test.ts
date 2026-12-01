@@ -172,12 +172,12 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
   // =========================================================================
   describe("Suite 3: Pure Math Helpers for Goal Attribution (R2)", () => {
     describe("calculateGoalContribution", () => {
-      it("returns +amount for INCOME with valid goal_id", () => {
-        expect(calculateGoalContribution("INCOME", 500000, "g1")).toBe(500000);
+      it("returns 0 for INCOME even with valid goal_id", () => {
+        expect(calculateGoalContribution("INCOME", 500000, "g1")).toBe(0);
       });
 
-      it("returns -amount for EXPENSE with valid goal_id", () => {
-        expect(calculateGoalContribution("EXPENSE", 300000, "g1")).toBe(-300000);
+      it("returns +amount for EXPENSE with valid goal_id", () => {
+        expect(calculateGoalContribution("EXPENSE", 300000, "g1")).toBe(300000);
       });
 
       it("returns 0 for TRANSFER even with goal_id", () => {
@@ -185,43 +185,43 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       });
 
       it("returns 0 when goal_id is null, undefined, whitespace, or 'none'", () => {
-        expect(calculateGoalContribution("INCOME", 500000, null)).toBe(0);
-        expect(calculateGoalContribution("INCOME", 500000, undefined)).toBe(0);
-        expect(calculateGoalContribution("INCOME", 500000, "")).toBe(0);
-        expect(calculateGoalContribution("INCOME", 500000, "   ")).toBe(0);
-        expect(calculateGoalContribution("INCOME", 500000, "none")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 500000, null)).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 500000, undefined)).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 500000, "")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 500000, "   ")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 500000, "none")).toBe(0);
       });
 
       it("returns 0 for non-positive or NaN amounts", () => {
-        expect(calculateGoalContribution("INCOME", 0, "g1")).toBe(0);
-        expect(calculateGoalContribution("INCOME", -100, "g1")).toBe(0);
-        expect(calculateGoalContribution("INCOME", NaN, "g1")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", 0, "g1")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", -100, "g1")).toBe(0);
+        expect(calculateGoalContribution("EXPENSE", NaN, "g1")).toBe(0);
       });
     });
 
     describe("calculateSameGoalDelta", () => {
-      it("calculates net delta when INCOME amount increases: C(new) - C(old)", () => {
-        expect(calculateSameGoalDelta("INCOME", 1000, "INCOME", 1500, "g1")).toBe(500);
+      it("returns zero net delta when INCOME amount increases", () => {
+        expect(calculateSameGoalDelta("INCOME", 1000, "INCOME", 1500, "g1")).toBe(0);
       });
 
-      it("calculates net delta when INCOME amount decreases: C(new) - C(old)", () => {
-        expect(calculateSameGoalDelta("INCOME", 1000, "INCOME", 700, "g1")).toBe(-300);
+      it("returns zero net delta when INCOME amount decreases", () => {
+        expect(calculateSameGoalDelta("INCOME", 1000, "INCOME", 700, "g1")).toBe(0);
       });
 
       it("calculates net delta when EXPENSE amount increases: C(new) - C(old)", () => {
-        expect(calculateSameGoalDelta("EXPENSE", 200, "EXPENSE", 500, "g1")).toBe(-300);
+        expect(calculateSameGoalDelta("EXPENSE", 200, "EXPENSE", 500, "g1")).toBe(300);
       });
 
       it("calculates net delta when EXPENSE amount decreases: C(new) - C(old)", () => {
-        expect(calculateSameGoalDelta("EXPENSE", 500, "EXPENSE", 200, "g1")).toBe(300);
+        expect(calculateSameGoalDelta("EXPENSE", 500, "EXPENSE", 200, "g1")).toBe(-300);
       });
 
       it("calculates net delta when type flips from INCOME to EXPENSE", () => {
-        expect(calculateSameGoalDelta("INCOME", 1000, "EXPENSE", 1000, "g1")).toBe(-2000);
+        expect(calculateSameGoalDelta("INCOME", 1000, "EXPENSE", 1000, "g1")).toBe(1000);
       });
 
       it("calculates net delta when type flips from EXPENSE to INCOME", () => {
-        expect(calculateSameGoalDelta("EXPENSE", 1000, "INCOME", 1000, "g1")).toBe(2000);
+        expect(calculateSameGoalDelta("EXPENSE", 1000, "INCOME", 1000, "g1")).toBe(-1000);
       });
     });
 
@@ -241,10 +241,10 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       it("calculates delta for same goal modification", () => {
         const deltas = calculateGoalAttributionDeltas({
           oldGoalId: "g1",
-          oldType: "INCOME",
+          oldType: "EXPENSE",
           oldAmount: 1000000,
           newGoalId: "g1",
-          newType: "INCOME",
+          newType: "EXPENSE",
           newAmount: 1500000,
         });
         expect(deltas).toEqual({ g1: 500000 });
@@ -259,16 +259,16 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
           newType: "EXPENSE",
           newAmount: 300000,
         });
-        expect(deltas).toEqual({ g1: 300000 });
+        expect(deltas).toEqual({ g1: -300000 });
       });
 
       it("credits new goal when transaction is newly attributed (oldGoalId was null)", () => {
         const deltas = calculateGoalAttributionDeltas({
           oldGoalId: null,
-          oldType: "INCOME",
+          oldType: "EXPENSE",
           oldAmount: 500000,
           newGoalId: "g2",
-          newType: "INCOME",
+          newType: "EXPENSE",
           newAmount: 500000,
         });
         expect(deltas).toEqual({ g2: 500000 });
@@ -277,7 +277,7 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       it("reverses old goal and credits/debits new goal when target goal is switched", () => {
         const deltas = calculateGoalAttributionDeltas({
           oldGoalId: "g1",
-          oldType: "INCOME",
+          oldType: "EXPENSE",
           oldAmount: 1000000,
           newGoalId: "g2",
           newType: "EXPENSE",
@@ -285,7 +285,7 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
         });
         expect(deltas).toEqual({
           g1: -1000000, // old goal contribution reversed
-          g2: -500000, // new goal contribution applied
+          g2: 500000, // new goal contribution applied
         });
       });
     });
@@ -310,7 +310,7 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       expect(walletRow(BCA).balance).toBe(14500000 - 50000);
     });
 
-    it("createTransaction with INCOME increases target goal current_amount", async () => {
+    it("createTransaction with INCOME stays unlinked and does not move the goal", async () => {
       const tx = await createTransaction({
         type: "INCOME",
         amount: 2000000,
@@ -320,12 +320,14 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
         goal_id: "g1",
       });
 
-      expect(tx.goal_id).toBe("g1");
-      expect(goalRow("g1").current_amount).toBe(18500000 + 2000000);
+      expect(tx.goal_id).toBeNull();
+      expect(fakeSupabase.tables.transactions.find((t) => t.id === tx.id)!.goal_id).toBeNull();
+      expect(goalRow("g1").current_amount).toBe(18500000);
       expect(goalRow("g2").current_amount).toBe(4500000);
+      expect(walletRow(BCA).balance).toBe(14500000 + 2000000);
     });
 
-    it("createTransaction with EXPENSE decreases target goal current_amount", async () => {
+    it("createTransaction with EXPENSE increases target goal current_amount", async () => {
       await createTransaction({
         type: "EXPENSE",
         amount: 750000,
@@ -335,28 +337,29 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
         goal_id: "g2",
       });
 
-      expect(goalRow("g2").current_amount).toBe(4500000 - 750000);
+      expect(goalRow("g2").current_amount).toBe(4500000 + 750000);
       expect(goalRow("g1").current_amount).toBe(18500000);
+      expect(walletRow(MANDIRI).balance).toBe(8250000 - 750000);
     });
 
     it("updateTransaction adjusts target goal by net difference when amount changes on same goal", async () => {
-      // Seed tx "2": EXPENSE 1,000,000 on g2. Raising it to 1,400,000 lowers the goal by a further 400,000.
+      // Seed tx "2": EXPENSE 1,000,000 on g2. Raising it to 1,400,000 raises the goal by a further 400,000.
       await updateTransaction({ id: "2", amount: 1400000 });
-      expect(goalRow("g2").current_amount).toBe(4500000 - 400000);
+      expect(goalRow("g2").current_amount).toBe(4500000 + 400000);
       expect(walletRow(MANDIRI).balance).toBe(8250000 - 400000);
     });
 
     it("updateTransaction unlinking goal reverses previous contribution", async () => {
-      // Tx "2" contributed -1,000,000 to g2; unlinking refunds it.
+      // Tx "2" contributed +1,000,000 to g2; unlinking takes it back.
       await updateTransaction({ id: "2", goal_id: null });
-      expect(goalRow("g2").current_amount).toBe(4500000 + 1000000);
+      expect(goalRow("g2").current_amount).toBe(4500000 - 1000000);
       expect(fakeSupabase.tables.transactions.find((t) => t.id === "2")!.goal_id).toBeNull();
     });
 
     it("deleteTransaction reverses contribution on target goal", async () => {
-      // Deleting EXPENSE 1,000,000 reverses it: refunds +1,000,000 to goal and wallet
+      // Deleting EXPENSE 1,000,000 reverses it: goal -1,000,000, wallet +1,000,000
       await deleteTransaction("2");
-      expect(goalRow("g2").current_amount).toBe(4500000 + 1000000);
+      expect(goalRow("g2").current_amount).toBe(4500000 - 1000000);
       expect(walletRow(MANDIRI).balance).toBe(8250000 + 1000000);
       expect(fakeSupabase.tables.transactions.some((t) => t.id === "2")).toBe(false);
     });
@@ -378,20 +381,20 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       const baselineG1 = g1;
       const baselineG2 = g2;
 
-      // 1. Create INCOME 2,000,000 on G1
-      const delta1 = calculateGoalContribution("INCOME", 2000000, "g1");
+      // 1. Create EXPENSE 2,000,000 on G1
+      const delta1 = calculateGoalContribution("EXPENSE", 2000000, "g1");
       g1 += delta1;
       expect(g1).toBe(12000000);
 
       // 2. Edit amount to 3,500,000 on G1
-      const delta2 = calculateSameGoalDelta("INCOME", 2000000, "INCOME", 3500000, "g1");
+      const delta2 = calculateSameGoalDelta("EXPENSE", 2000000, "EXPENSE", 3500000, "g1");
       g1 += delta2;
       expect(g1).toBe(13500000);
 
       // 3. Switch to G2 with EXPENSE 1,000,000
       const switchDeltas = calculateGoalAttributionDeltas({
         oldGoalId: "g1",
-        oldType: "INCOME",
+        oldType: "EXPENSE",
         oldAmount: 3500000,
         newGoalId: "g2",
         newType: "EXPENSE",
@@ -400,7 +403,7 @@ describe("Milestone 1 Unit Tests: Wallet-Goals Association & Attribution Arithme
       g1 += switchDeltas.g1;
       g2 += switchDeltas.g2;
       expect(g1).toBe(baselineG1);
-      expect(g2).toBe(19000000);
+      expect(g2).toBe(21000000);
 
       // 4. Delete transaction
       const deleteReversal = -calculateGoalContribution("EXPENSE", 1000000, "g2");

@@ -65,7 +65,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
   // Dimension 1: Type Toggles (INCOME <-> EXPENSE <-> TRANSFER)
   // =========================================================================
   describe("Dimension 1: Deep Type Toggles", () => {
-    it("1.1: toggles INCOME to EXPENSE on same goal with identical amount (net delta -2*amount)", async () => {
+    it("1.1: INCOME requesting a goal stays unlinked, and toggling to EXPENSE does not link it", async () => {
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
@@ -77,7 +77,8 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         goal_id: "g1",
       });
 
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 1000000);
+      expect(created.goal_id).toBeNull();
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
 
       // Toggle to EXPENSE with same amount
       const updated = await updateTransaction({
@@ -86,14 +87,13 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       });
 
       expect(updated.type).toBe("EXPENSE");
-      // Old: +1,000,000, New: -1,000,000 => Delta = -2,000,000
-      // Baseline 10,000,000 - 1,000,000 = 9,000,000
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 - 1000000);
+      expect(updated.goal_id).toBeNull();
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
 
       fromSpy.mockRestore();
     });
 
-    it("1.2: toggles EXPENSE to INCOME on same goal with identical amount (net delta +2*amount)", async () => {
+    it("1.2: toggles linked EXPENSE to INCOME with identical amount (reverses -amount and unlinks)", async () => {
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
@@ -105,7 +105,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         goal_id: "g2",
       });
 
-      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 - 2500000);
+      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 2500000);
 
       // Toggle to INCOME with same amount
       const updated = await updateTransaction({
@@ -114,9 +114,10 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       });
 
       expect(updated.type).toBe("INCOME");
-      // Old: -2,500,000, New: +2,500,000 => Delta = +5,000,000
-      // Baseline 25,000,000 + 2,500,000 = 27,500,000
-      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 2500000);
+      // Old: +2,500,000, New: 0 => Delta = -2,500,000
+      expect(updated.goal_id).toBeNull();
+      expect(mockDbTransactions[created.id].goal_id).toBeNull();
+      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2);
 
       fromSpy.mockRestore();
     });
@@ -133,17 +134,18 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         wallet_id: "w-alpha",
         goal_id: "g1",
       });
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 500000);
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
 
-      // Toggle to EXPENSE 1,200,000
-      // Old: +500,000, New: -1,200,000 => Delta = -1,700,000
+      // Toggle to EXPENSE 1,200,000 and link g1
+      // Old: 0, New: +1,200,000 => Delta = +1,200,000
       await updateTransaction({
         id: created.id,
         type: "EXPENSE",
         amount: 1200000,
+        goal_id: "g1",
       });
 
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 - 1200000);
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 1200000);
 
       fromSpy.mockRestore();
     });
@@ -160,17 +162,18 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         wallet_id: "w-alpha",
         goal_id: "g3",
       });
-      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 - 2000000);
+      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 + 2000000);
 
       // Toggle to INCOME 800,000
-      // Old: -2,000,000, New: +800,000 => Delta = +2,800,000
-      await updateTransaction({
+      // Old: +2,000,000, New: 0 => Delta = -2,000,000
+      const updated = await updateTransaction({
         id: created.id,
         type: "INCOME",
         amount: 800000,
       });
 
-      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 + 800000);
+      expect(updated.goal_id).toBeNull();
+      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3);
 
       fromSpy.mockRestore();
     });
@@ -178,9 +181,9 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
     it("1.5: toggles between TRANSFER and INCOME/EXPENSE correctly", async () => {
       const fromSpy = setupSupabaseMock();
 
-      // INCOME 1,000,000 on g1
+      // EXPENSE 1,000,000 on g1
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 1000000,
         category: "Test",
         description: "Test",
@@ -196,13 +199,22 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       });
       expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
 
-      // Toggle from TRANSFER to EXPENSE 600,000
+      // Toggle from TRANSFER to INCOME: still no goal effect
+      await updateTransaction({
+        id: created.id,
+        type: "INCOME",
+        goal_id: "g1",
+      });
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
+
+      // Toggle to EXPENSE 600,000 linked to g1
       await updateTransaction({
         id: created.id,
         type: "EXPENSE",
         amount: 600000,
+        goal_id: "g1",
       });
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 - 600000);
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 600000);
 
       fromSpy.mockRestore();
     });
@@ -211,7 +223,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 750000,
         category: "Salary",
         description: "Rapid test",
@@ -219,15 +231,16 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         goal_id: "g1",
       });
 
-      // Sequence: INCOME(750k) -> EXPENSE(750k) -> INCOME(750k) -> EXPENSE(750k) -> INCOME(750k)
+      // Sequence: EXPENSE(750k) -> INCOME -> EXPENSE -> INCOME -> EXPENSE -> INCOME, always requesting g1
       for (let i = 0; i < 5; i++) {
-        const nextType: TransactionType = i % 2 === 0 ? "EXPENSE" : "INCOME";
+        const nextType: TransactionType = i % 2 === 0 ? "INCOME" : "EXPENSE";
         await updateTransaction({
           id: created.id,
           type: nextType,
+          goal_id: "g1",
         });
 
-        const expectedContribution = nextType === "INCOME" ? 750000 : -750000;
+        const expectedContribution = nextType === "EXPENSE" ? 750000 : 0;
         expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + expectedContribution);
       }
 
@@ -243,7 +256,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 1500000,
         category: "Bonus",
         description: "Bonus switch test",
@@ -268,7 +281,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       fromSpy.mockRestore();
     });
 
-    it("2.2: switches Goal A to Goal B with inverted type and modified amount (INCOME on A -> EXPENSE on B)", async () => {
+    it("2.2: INCOME requesting Goal A becomes EXPENSE on B with modified amount, A never moves", async () => {
       const fromSpy = setupSupabaseMock();
 
       // Created: INCOME 800,000 on g1
@@ -280,7 +293,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         wallet_id: "w-alpha",
         goal_id: "g1",
       });
-      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 800000);
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
       expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2);
 
       // Update: EXPENSE 1,400,000 on g2
@@ -291,15 +304,15 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         amount: 1400000,
       });
 
-      // g1 reversed to baseline
+      // g1 untouched
       expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
-      // g2 debited by 1,400,000
-      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 - 1400000);
+      // g2 credited by 1,400,000
+      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 1400000);
 
       fromSpy.mockRestore();
     });
 
-    it("2.3: switches Goal A to Goal B with inverted type (EXPENSE on A -> INCOME on B)", async () => {
+    it("2.3: EXPENSE on A turned into INCOME requesting B reverses A, unlinks, and never moves B", async () => {
       const fromSpy = setupSupabaseMock();
 
       // Created: EXPENSE 500,000 on g2
@@ -311,21 +324,22 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         wallet_id: "w-alpha",
         goal_id: "g2",
       });
-      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 - 500000);
+      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 500000);
       expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3);
 
-      // Update: INCOME 2,000,000 on g3
-      await updateTransaction({
+      // Update: INCOME 2,000,000 requesting g3
+      const updated = await updateTransaction({
         id: created.id,
         goal_id: "g3",
         type: "INCOME",
         amount: 2000000,
       });
 
-      // g2 refunded (+500k back to baseline)
+      // g2 reversed (-500k back to baseline)
       expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2);
-      // g3 credited (+2,000,000)
-      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 + 2000000);
+      // g3 untouched
+      expect(updated.goal_id).toBeNull();
+      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3);
 
       fromSpy.mockRestore();
     });
@@ -337,7 +351,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
 
       // 3 transactions on g1, g2, g3
       const tx1 = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 1000000,
         category: "T1",
         description: "T1",
@@ -353,7 +367,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         goal_id: "g2",
       });
       const tx3 = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 300000,
         category: "T3",
         description: "T3",
@@ -362,7 +376,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       });
 
       const totalAfterCreate = mockGoalStore.g1 + mockGoalStore.g2 + mockGoalStore.g3;
-      expect(totalAfterCreate).toBe(initialTotal + 1000000 - 500000 + 300000);
+      expect(totalAfterCreate).toBe(initialTotal + 1000000 + 500000 + 300000);
 
       // Rotate: tx1 (g1 -> g2), tx2 (g2 -> g3), tx3 (g3 -> g1)
       await updateTransaction({ id: tx1.id, goal_id: "g2" });
@@ -374,12 +388,12 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       expect(totalAfterRotation).toBe(totalAfterCreate);
 
       // Check individual goals:
-      // g1: baseline + tx3 (INCOME 300k) = BASELINE_GOAL_1 + 300k
+      // g1: baseline + tx3 (300k) = BASELINE_GOAL_1 + 300k
       expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 300000);
-      // g2: baseline + tx1 (INCOME 1000k) = BASELINE_GOAL_2 + 1000k
+      // g2: baseline + tx1 (1000k) = BASELINE_GOAL_2 + 1000k
       expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 1000000);
-      // g3: baseline + tx2 (EXPENSE 500k) = BASELINE_GOAL_3 - 500k
-      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 - 500000);
+      // g3: baseline + tx2 (500k) = BASELINE_GOAL_3 + 500k
+      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 + 500000);
 
       fromSpy.mockRestore();
     });
@@ -393,7 +407,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 900000,
         category: "Bonus",
         description: "Unlink test",
@@ -419,7 +433,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       });
       expect(relinked.goal_id).toBe("g3");
       expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
-      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 - 400000);
+      expect(mockGoalStore.g3).toBe(BASELINE_GOAL_3 + 400000);
 
       fromSpy.mockRestore();
     });
@@ -428,7 +442,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const txA = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 300000,
         category: "Test",
         description: "Empty str",
@@ -449,7 +463,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         wallet_id: "w-alpha",
         goal_id: "g2",
       });
-      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 - 200000);
+      expect(mockGoalStore.g2).toBe(BASELINE_GOAL_2 + 200000);
 
       // Unlink with "none"
       await updateTransaction({ id: txB.id, goal_id: "none" });
@@ -462,7 +476,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 500000,
         category: "Salary",
         description: "Keep goal",
@@ -488,7 +502,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 1000000,
         category: "Salary",
         description: "Cycle",
@@ -533,7 +547,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
 
       // Create transaction attributed to g1
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 1000000,
         category: "Gift",
         description: "Disappearing goal",
@@ -555,8 +569,8 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       }
 
       expect(threwError).toBe(false);
-      // Wallet balance must still be reversed safely! (INCOME reversed -> -1,000,000)
-      expect(mockWalletStore["w-alpha"]).toBe(initialWalletBalance - 1000000);
+      // Wallet balance must still be reversed safely! (EXPENSE reversed -> +1,000,000)
+      expect(mockWalletStore["w-alpha"]).toBe(initialWalletBalance + 1000000);
       // Transaction must be purged from DB store
       expect(mockDbTransactions[created.id]).toBeUndefined();
 
@@ -567,7 +581,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 500000,
         category: "Gift",
         description: "Tx",
@@ -600,13 +614,14 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       const fromSpy = setupSupabaseMock();
 
       const created = await createTransaction({
-        type: "INCOME",
+        type: "EXPENSE",
         amount: 500000,
         category: "Gift",
         description: "Tx",
         wallet_id: "w-alpha",
         goal_id: "g1",
       });
+      expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1 + 500000);
 
       // Update to non-existent goal "g-ghost"
       let threwError = false;
@@ -654,20 +669,20 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
     });
 
     it("5.2: handles decimal cents and fractional numbers without NaN drift", () => {
-      // Old: INCOME 1234.56, New: INCOME 2345.67
-      const delta = calculateSameGoalDelta("INCOME", 1234.56, "INCOME", 2345.67, "g1");
+      // Old: EXPENSE 1234.56, New: EXPENSE 2345.67
+      const delta = calculateSameGoalDelta("EXPENSE", 1234.56, "EXPENSE", 2345.67, "g1");
       expect(Math.round(delta * 100) / 100).toBe(1111.11);
 
-      const toggleDelta = calculateSameGoalDelta("INCOME", 1234.56, "EXPENSE", 1234.56, "g1");
-      expect(Math.round(toggleDelta * 100) / 100).toBe(-2469.12);
+      const toggleDelta = calculateSameGoalDelta("EXPENSE", 1234.56, "INCOME", 1234.56, "g1");
+      expect(Math.round(toggleDelta * 100) / 100).toBe(-1234.56);
     });
 
     it("5.3: handles non-positive and zero amount edge cases safely", () => {
-      expect(calculateGoalContribution("INCOME", 0, "g1")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", 0, "g1")).toBe(0);
       expect(calculateGoalContribution("EXPENSE", -500, "g1")).toBe(0);
-      expect(calculateGoalContribution("INCOME", NaN, "g1")).toBe(0);
+      expect(calculateGoalContribution("EXPENSE", NaN, "g1")).toBe(0);
       // Note: calculateGoalContribution checks `isNaN || numAmount <= 0`, so Infinity yields Infinity
-      expect(calculateGoalContribution("INCOME", Infinity, "g1")).toBe(Infinity);
+      expect(calculateGoalContribution("EXPENSE", Infinity, "g1")).toBe(Infinity);
     });
 
     it("5.4: 50-step random walk stress harness proving invariant closure", async () => {
@@ -724,7 +739,8 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
             goal_id: goalId,
           });
 
-          activeTxs.push({ id: tx.id, type, amount, goalId });
+          // Only an expense keeps its goal link
+          activeTxs.push({ id: tx.id, type, amount, goalId: type === "EXPENSE" ? goalId : null });
         } else if (action === "UPDATE") {
           const tx = choose(activeTxs);
           const newAmount = Math.floor(pseudoRandom() * 50 + 1) * 10000;
@@ -741,6 +757,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
             type: newType,
           });
           tx.type = newType;
+          if (newType !== "EXPENSE") tx.goalId = null;
         } else if (action === "UPDATE_GOAL") {
           const tx = choose(activeTxs);
           const newGoalId = choose(goalKeys);
@@ -748,7 +765,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
             id: tx.id,
             goal_id: newGoalId,
           });
-          tx.goalId = newGoalId;
+          tx.goalId = tx.type === "EXPENSE" ? newGoalId : null;
         } else if (action === "DELETE") {
           const txIdx = Math.floor(pseudoRandom() * activeTxs.length);
           const tx = activeTxs[txIdx];
@@ -761,9 +778,12 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
         for (const gId of ["g1", "g2", "g3"]) {
           const expectedSum = activeTxs
             .filter((t) => t.goalId === gId)
-            .reduce((sum, t) => sum + (t.type === "INCOME" ? t.amount : -t.amount), 0);
+            .reduce((sum, t) => sum + t.amount, 0); // only expenses carry a goalId
 
           expect(mockGoalStore[gId]).toBe(goals[gId] + expectedSum);
+        }
+        for (const t of activeTxs) {
+          expect(mockDbTransactions[t.id].goal_id).toBe(t.goalId);
         }
       }
 

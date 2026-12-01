@@ -13,9 +13,9 @@ export type { CreateTransactionParams, UpdateTransactionParams };
 
 /**
  * Calculates the signed contribution of a transaction towards a goal.
- * INCOME: +amount
- * EXPENSE: -amount
- * TRANSFER or unattributed: 0
+ * Spending from a wallet into a goal is saving: the wallet goes down and the goal goes up.
+ * EXPENSE: +amount
+ * INCOME, TRANSFER or unattributed: 0 (only an expense can be linked to a goal)
  */
 export function calculateGoalContribution(
   type: TransactionType,
@@ -25,9 +25,7 @@ export function calculateGoalContribution(
   if (!goalId || goalId.trim() === "" || goalId === "none") return 0;
   const numAmount = Number(amount);
   if (isNaN(numAmount) || numAmount <= 0) return 0;
-  if (type === "INCOME") return numAmount;
-  if (type === "EXPENSE") return -numAmount;
-  return 0; // TRANSFER does not contribute
+  return type === "EXPENSE" ? numAmount : 0;
 }
 
 /**
@@ -188,7 +186,8 @@ export async function fetchTransactions(): Promise<Transaction[]> {
 
 export async function createTransaction(tx: CreateTransactionParams): Promise<Transaction> {
   const dateStr = tx.date || new Date().toISOString().split("T")[0];
-  const normalizedGoalId = tx.goal_id && tx.goal_id.trim() !== "" && tx.goal_id !== "none" ? tx.goal_id : null;
+  const normalizedGoalId =
+    tx.type === "EXPENSE" && tx.goal_id && tx.goal_id.trim() !== "" && tx.goal_id !== "none" ? tx.goal_id : null;
   const contribution = calculateGoalContribution(tx.type, tx.amount, normalizedGoalId);
 
   const { data, error } = await supabase
@@ -252,10 +251,12 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
   const newType = params.type !== undefined ? params.type : oldType;
   const newAmount = params.amount !== undefined ? Number(params.amount) : oldAmount;
   const newWalletId = params.wallet_id !== undefined ? params.wallet_id : oldWalletId;
-  const newGoalId =
+  const requestedGoalId =
     params.goal_id !== undefined
       ? (params.goal_id && params.goal_id.trim() !== "" && params.goal_id !== "none" ? params.goal_id : null)
       : oldGoalId;
+  // Only an expense can be linked to a goal.
+  const newGoalId = newType === "EXPENSE" ? requestedGoalId : null;
 
   // 1. Update the row first: if it fails nothing else has been touched.
   const updatePayload: Record<string, any> = { updated_at: new Date().toISOString() };
@@ -265,7 +266,7 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
   if (params.description !== undefined) updatePayload.description = params.description;
   if (params.date !== undefined) updatePayload.date = params.date;
   if (params.wallet_id !== undefined) updatePayload.wallet_id = params.wallet_id;
-  if (params.goal_id !== undefined) updatePayload.goal_id = newGoalId;
+  if (params.goal_id !== undefined || newGoalId !== oldGoalId) updatePayload.goal_id = newGoalId;
   if (params.receipt_url !== undefined) updatePayload.receipt_url = params.receipt_url;
   const { data: updated, error: updateErr } = await supabase
     .from("transactions")

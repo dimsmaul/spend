@@ -119,7 +119,7 @@ describe("D. GoalsPage", () => {
     expect(document.body.textContent).not.toContain("NaN");
   });
 
-  it("expense attributed to a goal drives it negative and the page shows it", async () => {
+  it("expense attributed to a goal raises it and the page shows it", async () => {
     const { createTransaction } = await import("@/features/transactions/query/transactions");
     fakeSupabase.tables.goals = [
       { id: "g1", name: "Dana", target_amount: 1000000, current_amount: 200000, wallet_id: BCA, icon: null, deadline: null },
@@ -127,8 +127,10 @@ describe("D. GoalsPage", () => {
     await createTransaction({ type: "EXPENSE", amount: 700000, category: "x", description: "x", wallet_id: BCA, goal_id: "g1" });
     renderPage(<GoalsPage />);
     await screen.findByText("Dana");
-    expect(goalRow("g1").current_amount).toBe(-500000);
-    expect(screen.getAllByText(/-Rp 500\.000/).length).toBeGreaterThanOrEqual(1);
+    expect(goalRow("g1").current_amount).toBe(900000);
+    expect(walletRow(BCA).balance).toBe(14500000 - 700000);
+    expect(screen.getAllByText(/Rp 900\.000/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("90%")).toBeDefined();
   });
 
   it("deposit errors are shown (invalid amount and API failure)", async () => {

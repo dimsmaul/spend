@@ -119,20 +119,22 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({ state, wal
         walletAriaLabel={isEdit ? t("transactions.editWalletAria") : t("transactions.walletSource")}
       />
 
-      <Controller
-        name="goal_id"
-        control={form.control}
-        render={({ field }) => (
-          <GoalAllocationSelect
-            goals={state.availableGoals}
-            value={field.value}
-            onChange={field.onChange}
-            testId={isEdit ? "edit-goal-select-trigger" : "manual-goal-select-trigger"}
-            ariaLabel={isEdit ? t("transactions.editGoalAria") : t("transactions.goalAriaManual")}
-            hint={type === "INCOME" ? t("transactions.goalHintIncome") : t("transactions.goalHintExpense")}
-          />
-        )}
-      />
+      {type === "EXPENSE" && (
+        <Controller
+          name="goal_id"
+          control={form.control}
+          render={({ field }) => (
+            <GoalAllocationSelect
+              goals={state.availableGoals}
+              value={field.value}
+              onChange={field.onChange}
+              testId={isEdit ? "edit-goal-select-trigger" : "manual-goal-select-trigger"}
+              ariaLabel={isEdit ? t("transactions.editGoalAria") : t("transactions.goalAriaManual")}
+              hint={t("transactions.goalHintExpense")}
+            />
+          )}
+        />
+      )}
     </FieldGroup>
   );
 };
