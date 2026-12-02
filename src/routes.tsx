@@ -9,7 +9,7 @@ import { GoalsPage } from "@/features/goals";
 import { RecurringPage } from "@/features/recurring";
 import { ReportsPage } from "@/features/reports";
 import { AdvisorPage } from "@/features/advisor";
-import { ProfilePage } from "@/features/profile";
+import { ProfilePage, SettingsPage } from "@/features/profile";
 import { MembersPage } from "@/features/members";
 import { CalendarPage } from "@/features/calendar";
 import { AuthPage, SetupPage, AuthCallbackPage, ProtectedRoute } from "@/features/auth";
@@ -53,6 +53,7 @@ const protectedRoutes: RouteObject[] = [
   { path: "/members", element: <MembersPage /> },
   { path: "/users", element: <MembersPage /> },
   { path: "/profile", element: <ProfilePage /> },
+  { path: "/settings", element: <SettingsPage /> },
 ];
 
 export const routes: RouteObject[] = [

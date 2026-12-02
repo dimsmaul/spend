@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider, useI18n } from "@/i18n";
 import { AuthContext, type AuthContextType } from "@/test/authContext";
-import { ProfilePage } from "@/features/profile";
+import { ProfilePage, SettingsPage } from "@/features/profile";
 import * as profileQueries from "@/features/profile/query/queries";
 import * as membersQueries from "@/features/members/query/queries";
 
@@ -62,9 +62,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Enter-to-submit: Profile PIN dialog", () => {
+describe("Enter-to-submit: Settings PIN dialog", () => {
   it("wraps PIN field in a form with submit/cancel buttons; submit closes dialog", async () => {
-    renderPage(<ProfilePage />);
+    renderPage(<SettingsPage />);
     fireEvent.click(screen.getByText("Pasang PIN"));
     const input = (await screen.findByPlaceholderText("••••")) as HTMLInputElement;
     const form = input.closest("form")!;
@@ -89,11 +89,19 @@ describe("Enter-to-submit: Profile PIN dialog", () => {
 });
 
 describe("i18n switch is instant", () => {
-  it("Profile re-renders text on locale change", () => {
-    renderPage(<ProfilePage />, "id");
-    expect(screen.getByText("Pengaturan & Profil")).toBeTruthy();
+  it("Profile and Settings re-render text on locale change", () => {
+    renderPage(
+      <>
+        <ProfilePage />
+        <SettingsPage />
+      </>,
+      "id"
+    );
+    expect(screen.getByText("Profil")).toBeTruthy();
+    expect(screen.getByText("Pengaturan")).toBeTruthy();
     fireEvent.click(screen.getByTestId("to-en"));
-    expect(screen.getByText("Settings & Profile")).toBeTruthy();
-    expect(screen.queryByText("Pengaturan & Profil")).toBeNull();
+    expect(screen.getByText("Profile")).toBeTruthy();
+    expect(screen.getByText("Settings")).toBeTruthy();
+    expect(screen.queryByText("Pengaturan")).toBeNull();
   });
 });

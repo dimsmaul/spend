@@ -58,6 +58,7 @@ export function pageLabel(pathname: string): string | null {
   const extra: NavItem[] = [
     { path: "/members", label: "nav.members", icon: Wallet },
     { path: "/profile", label: "nav.profile", icon: Wallet },
+    { path: "/settings", label: "nav.settings", icon: Wallet },
   ];
   return (
     [...NAV_GROUPS.flatMap((group) => group.items), ...extra].find((item) =>

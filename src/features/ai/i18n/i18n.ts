@@ -1,0 +1,61 @@
+import type { TranslationDictionary } from "@/i18n/types";
+
+export const en: TranslationDictionary = {
+  aiSettings: {
+    title: "AI",
+    description: "Used by the Advisor, the monthly score, smart receipt scan and the bots. The choice applies to every member.",
+    provider: "Provider",
+    model: "Model",
+    inUse: "In use now",
+    key: "API key",
+    keySaved: "Saved on the server",
+    keyMissing: "Not set",
+    keyKeep: "Leave empty to keep the saved key. A key is never shown again once saved.",
+    keyPaste: "Paste the key here. It is checked with the provider and kept on the server.",
+    getKey: "Open {name} API keys",
+    save: "Save and use",
+    saved: "Saved.",
+    errors: {
+      no_key: "Paste an API key for this provider.",
+      bad_key: "That API key was not accepted.",
+      platform_failed: "The provider could not check the key. Try again.",
+      invalid_input: "The request was not valid.",
+      not_deployed: "The AI settings server is not deployed yet. Deploy the \"ai\" Edge Function in Supabase.",
+      not_signed_in: "Your session has ended. Please sign in again.",
+      not_allowed: "This account is not allowed to change AI settings.",
+      not_configured: "The server is not set up yet.",
+      rate_limited: "Too many requests. Try again later.",
+      failed: "The request failed. Try again.",
+    },
+  },
+};
+
+export const id: TranslationDictionary = {
+  aiSettings: {
+    title: "AI",
+    description: "Dipakai Advisor, skor bulanan, scan struk mode Cerdas, dan bot. Pilihannya berlaku untuk semua anggota.",
+    provider: "Provider",
+    model: "Model",
+    inUse: "Sedang dipakai",
+    key: "API key",
+    keySaved: "Tersimpan di server",
+    keyMissing: "Belum diisi",
+    keyKeep: "Kosongkan untuk memakai key yang tersimpan. Key yang sudah tersimpan tidak ditampilkan lagi.",
+    keyPaste: "Paste key di sini. Key diperiksa ke provider dan disimpan di server.",
+    getKey: "Buka API key {name}",
+    save: "Simpan dan pakai",
+    saved: "Tersimpan.",
+    errors: {
+      no_key: "Paste API key untuk provider ini.",
+      bad_key: "API key itu ditolak.",
+      platform_failed: "Provider gagal memeriksa key. Coba lagi.",
+      invalid_input: "Permintaannya tidak valid.",
+      not_deployed: "Server pengaturan AI belum di-deploy. Deploy Edge Function \"ai\" di Supabase.",
+      not_signed_in: "Sesi sudah berakhir. Silakan masuk lagi.",
+      not_allowed: "Akun ini tidak diizinkan mengubah pengaturan AI.",
+      not_configured: "Server belum disetel.",
+      rate_limited: "Terlalu banyak permintaan. Coba lagi nanti.",
+      failed: "Permintaan gagal. Coba lagi.",
+    },
+  },
+};

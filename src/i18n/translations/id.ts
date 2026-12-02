@@ -7,6 +7,7 @@ import { id as calendar } from "@/features/calendar/i18n/i18n";
 import { id as dashboard } from "@/features/dashboard/i18n/i18n";
 import { id as reports } from "@/features/reports/i18n/i18n";
 import { id as advisor } from "@/features/advisor/i18n/i18n";
+import { id as aiSettings } from "@/features/ai/i18n/i18n";
 import { id as budgets } from "@/features/budgets/i18n/i18n";
 import { id as cutoff } from "@/features/cutoff/i18n/i18n";
 import { id as theme } from "@/features/theme/i18n/i18n";
@@ -31,6 +32,7 @@ export const id: TranslationDictionary = {
     advisor: "Advisor",
     members: "Anggota",
     profile: "Profil",
+    settings: "Pengaturan",
     quickAdd: "Transaksi Baru",
     groupMain: "Harian",
     groupMoney: "Keuangan",
@@ -110,6 +112,7 @@ export const id: TranslationDictionary = {
   ...dashboard,
   ...reports,
   ...advisor,
+  ...aiSettings,
   ...budgets,
   ...cutoff,
   ...theme,

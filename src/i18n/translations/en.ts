@@ -7,6 +7,7 @@ import { en as calendar } from "@/features/calendar/i18n/i18n";
 import { en as dashboard } from "@/features/dashboard/i18n/i18n";
 import { en as reports } from "@/features/reports/i18n/i18n";
 import { en as advisor } from "@/features/advisor/i18n/i18n";
+import { en as aiSettings } from "@/features/ai/i18n/i18n";
 import { en as budgets } from "@/features/budgets/i18n/i18n";
 import { en as cutoff } from "@/features/cutoff/i18n/i18n";
 import { en as theme } from "@/features/theme/i18n/i18n";
@@ -31,6 +32,7 @@ export const en: TranslationDictionary = {
     advisor: "Advisor",
     members: "Members",
     profile: "Profile",
+    settings: "Settings",
     quickAdd: "New Transaction",
     groupMain: "Daily",
     groupMoney: "Money",
@@ -110,6 +112,7 @@ export const en: TranslationDictionary = {
   ...dashboard,
   ...reports,
   ...advisor,
+  ...aiSettings,
   ...budgets,
   ...cutoff,
   ...theme,

@@ -169,6 +169,7 @@ describe("AppRoutes - Route Protection & Redirection", () => {
     { name: "Members", path: "/members" },
     { name: "Users", path: "/users" },
     { name: "Profile", path: "/profile" },
+    { name: "Settings", path: "/settings" },
   ];
 
 

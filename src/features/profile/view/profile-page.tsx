@@ -1,21 +1,14 @@
 import React from "react";
 import { InviteUserDialog } from "@/features/members";
 import { useI18n } from "@/i18n";
-import { CutoffCard } from "@/features/cutoff";
 import { useProfilePage } from "../hooks/use-profile-page";
-import { usePinForm } from "../hooks/use-pin-form";
 import { ProfileInfoCard } from "../components/profile-info-card";
-import { ProfilePreferencesCard } from "../components/profile-preferences-card";
-import { ProfileSecurityCard } from "../components/profile-security-card";
 import { ProfileMembersCard } from "../components/profile-members-card";
 import { ProfileSessionCard } from "../components/profile-session-card";
-import { ProfileBackupCard } from "../components/profile-backup-card";
-import { PinDialog } from "../components/pin-dialog";
 
 export const ProfilePage: React.FC = () => {
   const { t } = useI18n();
   const page = useProfilePage();
-  const pinForm = usePinForm(page.markPinEnabled);
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -26,14 +19,6 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       <ProfileInfoCard name={page.name} onNameChange={page.setName} email={page.email} />
-      <ProfilePreferencesCard
-        currency={page.currency}
-        onCurrencyChange={page.setCurrency}
-        useDecimals={page.useDecimals}
-        onToggleDecimals={page.toggleDecimals}
-      />
-      <CutoffCard />
-      <ProfileSecurityCard pinEnabled={page.pinEnabled} onOpenPin={pinForm.open} />
       <ProfileMembersCard
         totalMembers={page.totalMembers}
         activeMembers={page.activeMembers}
@@ -47,9 +32,6 @@ export const ProfilePage: React.FC = () => {
         onSignOut={() => page.signOut()}
         onLogin={page.goToLogin}
       />
-      <ProfileBackupCard onExportJson={page.exportJson} onExportCsv={page.exportCsv} />
-
-      <PinDialog state={pinForm} />
 
       {/* Invite User Dialog */}
       <InviteUserDialog open={page.isInviteDialogOpen} onOpenChange={page.setIsInviteDialogOpen} />

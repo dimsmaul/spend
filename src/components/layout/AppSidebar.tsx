@@ -6,6 +6,7 @@ import {
   Globe,
   LogOut,
   Palette,
+  Settings,
   User,
   Users,
   Zap,
@@ -139,6 +140,12 @@ export const AppSidebar: React.FC<{ onOpenTheme: () => void }> = ({ onOpenTheme 
                 >
                   <Users className="size-4" />
                   <span>{t("nav.members")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  render={<Link to="/settings" onClick={close} className="flex w-full items-center gap-2" />}
+                >
+                  <Settings className="size-4" />
+                  <span>{t("nav.settings")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

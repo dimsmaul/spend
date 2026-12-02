@@ -5,8 +5,8 @@ export const en: TranslationDictionary = {
     errors: {
       notFound: "Profile not found.",
     },
-    title: "Settings & Profile",
-    subtitle: "Manage your user profile, currency preferences, PIN security, and data backup.",
+    title: "Profile",
+    subtitle: "Manage your account, the people who can use Spend, and your session.",
     userInfo: "User Information",
     userInfoDesc: "Your personal account profile and identity",
     displayName: "Display Name",
@@ -53,6 +53,10 @@ export const en: TranslationDictionary = {
     pinDialogDesc: "Enter a new 4-digit PIN to open the app:",
     savePin: "Save PIN",
   },
+  settings: {
+    title: "Settings",
+    subtitle: "Number format, billing period, AI, PIN lock and data backup.",
+  },
 };
 
 export const id: TranslationDictionary = {
@@ -60,8 +64,8 @@ export const id: TranslationDictionary = {
     errors: {
       notFound: "Profil tidak ditemukan.",
     },
-    title: "Pengaturan & Profil",
-    subtitle: "Kelola profil pengguna, preferensi mata uang, keamanan PIN, dan backup data.",
+    title: "Profil",
+    subtitle: "Kelola akun, siapa saja yang bisa memakai Spend, dan sesi login Anda.",
     userInfo: "Informasi Pengguna",
     userInfoDesc: "Data profil dan identitas akun personal Anda",
     displayName: "Nama Tampilan",
@@ -107,5 +111,9 @@ export const id: TranslationDictionary = {
     pinDialogTitle: "Kunci PIN Aplikasi",
     pinDialogDesc: "Masukkan 4 digit PIN baru untuk membuka aplikasi:",
     savePin: "Simpan PIN",
+  },
+  settings: {
+    title: "Pengaturan",
+    subtitle: "Format angka, periode budget, AI, kunci PIN, dan backup data.",
   },
 };
