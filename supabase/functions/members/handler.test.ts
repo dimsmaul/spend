@@ -13,7 +13,7 @@ const users: Record<string, any> = {
   [GUEST]: { id: GUEST, email: "guest@example.com", user_metadata: { name: "Guest" } },
 };
 
-function setup(as: any = users[ME], inviteAnswer?: () => Response) {
+function setup(as: any = users[ME], inviteAnswer?: () => Response, listDown = false) {
   const env: Record<string, string> = {
     SUPABASE_URL: "https://project.example",
     SUPABASE_SERVICE_ROLE_KEY: "service-key",
@@ -28,7 +28,9 @@ function setup(as: any = users[ME], inviteAnswer?: () => Response) {
       if (path === "invite") return inviteAnswer?.() ?? Response.json({ id: GUEST });
       return Response.json({});
     }
-    if (path.startsWith("admin/users?")) return Response.json({ users: Object.values(users) });
+    if (path.startsWith("admin/users?")) {
+      return listDown ? new Response("", { status: 500 }) : Response.json({ users: Object.values(users) });
+    }
     const user = users[path.split("/").at(-1)!];
     return user ? Response.json(user) : new Response("no", { status: 404 });
   }) as typeof fetch;
@@ -55,15 +57,24 @@ describe("members function", () => {
       [{ ...base, created_at: NEW }, "not_allowed"],
       [{ ...base, created_at: NEW, user_metadata: { invited_at: OLD } }, "not_allowed"],
       [base, "not_allowed"],
+      // The week after the first account (OLD) ends at 2026-11-08.
+      [{ ...base, created_at: "2026-11-08T00:00:00Z" }, "not_allowed"],
     ];
     for (const [caller, expected] of refused) {
       const test = setup(caller);
       expect((await test.send({ action: "remove", id: OTHER })).body.error).toBe(expected);
       expect(test.writes).toHaveLength(0);
     }
-    for (const caller of [{ ...base, created_at: OLD }, { ...base, created_at: NEW, invited_at: NEW }]) {
+    for (const caller of [
+      { ...base, created_at: OLD },
+      { ...base, created_at: "2026-11-07T23:59:59Z" },
+      { ...base, created_at: NEW, invited_at: NEW },
+    ]) {
       expect((await setup(caller).send({ action: "list" })).status).toBe(200);
     }
+    // Not knowing the first account's date means no, even for an old account.
+    const down = setup({ ...base, created_at: OLD }, undefined, true);
+    expect((await down.send({ action: "list" })).body.error).toBe("not_allowed");
   });
 
   it("lists accounts with status and which one is the caller", async () => {

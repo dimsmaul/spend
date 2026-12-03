@@ -17,7 +17,7 @@ export function createHandler(deps: Deps) {
     const caller = await signedInUser(request, deps);
     if (!caller) return fail(401, "not_signed_in");
 
-    if (!isMember(caller)) return fail(403, "not_allowed");
+    if (!(await isMember(deps, caller))) return fail(403, "not_allowed");
 
     const url = deps.env("SUPABASE_URL");
     const serviceKey = deps.env("SUPABASE_SERVICE_ROLE_KEY");
