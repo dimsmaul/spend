@@ -122,7 +122,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 onKeyDown={onKeyDown}
                 rows={1}
-                maxLength={4000}
+                maxLength={20000}
                 placeholder={t("advisor.placeholder")}
                 aria-label={t("advisor.placeholder")}
                 aria-autocomplete="list"

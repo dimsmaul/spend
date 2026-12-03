@@ -8,6 +8,9 @@ import { addMonths, DEFAULT_CUTOFF, periodEnd, periodOf, periodStart, todayLocal
 import { useCutoff } from "@/features/cutoff/query/queries";
 import { buildContext, MAX_CONTEXT } from "../domain/context";
 import { findMentions, PERIOD_KINDS } from "../domain/mentions";
+import { splitReply, type ImportRow, type Proposal } from "../domain/actions";
+import { importTransactions, moveTransactions, PartialApplyError } from "../query/apply-proposal";
+import type { Transaction } from "@/types";
 import { askAdvisor, loadContextData } from "../query/ask-advisor";
 import { createSession } from "../query/advisor";
 import { messagesQuery, useAdvisorMessages, useSendAdvisorMessage, type SessionChoice } from "../query/queries";
@@ -26,6 +29,10 @@ export function useAdvisorChat() {
   const [monthsBack, setMonthsBack] = useState(0);
   const run = useSingleFlight();
   const [sendError, setSendError] = useState<string | null>(null);
+  // The change proposed by the last answer. Only kept here: a reload never offers it again.
+  const [offer, setOffer] = useState<{ proposal: Proposal | null; error: string | null; sessionId?: string } | null>(null);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
 
   const form = useForm<MessageValues>({
     resolver: zodResolver(messageSchema),
@@ -44,10 +51,12 @@ export function useAdvisorChat() {
   const send = async (text: string) => {
     const question = text.trim();
     // The period must follow the saved cut-off, so wait until it is known.
-    if (!question || isTyping || cutoffQuery.isLoading) return;
+    if (!question || isTyping || applying || cutoffQuery.isLoading) return;
 
     form.reset({ message: "" });
     setSendError(null);
+    setOffer(null);
+    setApplyError(null);
     setPending({ text: question, after: messages.length });
     try {
       const kinds = findMentions(question);
@@ -61,8 +70,11 @@ export function useAdvisorChat() {
       // Saved only once there is an answer, so a failed question leaves no orphan in the history.
       // A new chat gets its session now; otherwise it goes into the open (or newest) one.
       const sessionId = choice === null ? await createSession() : choice;
+      // The block itself is not saved: it is shown as a card instead.
+      const split = splitReply(reply);
       await sendMessageMutation.mutateAsync({ role: "user", text: question, sessionId });
-      await sendMessageMutation.mutateAsync({ role: "model", text: reply, sessionId });
+      await sendMessageMutation.mutateAsync({ role: "model", text: split.text || t("advisor.action.proposed"), sessionId });
+      if (split.proposal || split.error) setOffer({ proposal: split.proposal, error: split.error, sessionId });
       if (choice === null) {
         // Loaded before switching to it, so the chat does not blink empty.
         await client.fetchQuery(messagesQuery(sessionId));
@@ -83,12 +95,61 @@ export function useAdvisorChat() {
 
   /** Switching is off while a question is being answered, so the answer lands in its own chat. */
   const openChat = (next: SessionChoice) => {
-    if (isTyping) return;
+    if (isTyping || applying) return;
     setSendError(null);
+    setOffer(null);
+    setApplyError(null);
     setChoice(next);
   };
 
+  /** Runs the confirmed change, then notes what was done in the chat. */
+  const apply = async (
+    resolved:
+      | { kind: "import"; walletId: string; walletName: string; rows: ImportRow[] }
+      | { kind: "move"; toWalletId: string; from: string; to: string; transactions: Transaction[] },
+  ) => {
+    if (!offer?.proposal) return;
+    setApplying(true);
+    setApplyError(null);
+    try {
+      const count =
+        resolved.kind === "import"
+          ? await importTransactions(resolved.walletId, resolved.rows)
+          : await moveTransactions(resolved.transactions, resolved.toWalletId);
+      const note =
+        resolved.kind === "import"
+          ? t("advisor.action.importDone", { count, wallet: resolved.walletName })
+          : t("advisor.action.moveDone", { count, from: resolved.from, to: resolved.to });
+      setOffer(null);
+      await sendMessageMutation.mutateAsync({ role: "model", text: note, sessionId: offer.sessionId }).catch(() => {});
+    } catch (err) {
+      if (err instanceof PartialApplyError) {
+        setApplyError(t("advisor.action.partial", { done: err.done, total: err.total }));
+        // What was saved is gone from the card, so trying again does not add it twice.
+        if (resolved.kind === "import" && offer.proposal.kind === "import") {
+          setOffer({ ...offer, proposal: { ...offer.proposal, rows: resolved.rows.slice(err.done) } });
+        }
+      } else {
+        setApplyError(t("advisor.action.failed"));
+      }
+    } finally {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals"]) {
+        client.invalidateQueries({ queryKey: [key] });
+      }
+      setApplying(false);
+    }
+  };
+
   return {
+    offer,
+    applying,
+    applyError,
+    confirmOffer: (resolved: Parameters<typeof apply>[0]) => run(() => apply(resolved), "apply"),
+    dismissOffer: () => {
+      if (applying) return;
+      setOffer(null);
+      setApplyError(null);
+    },
     choice,
     openChat,
     messages,
@@ -102,7 +163,7 @@ export function useAdvisorChat() {
     form,
     onSubmit,
     send: guardedSend,
-    canSend: !!message.trim() && !isTyping && !cutoffQuery.isLoading,
+    canSend: !!message.trim() && !isTyping && !applying && !cutoffQuery.isLoading,
     mentions,
     usesPeriod: mentions.some((kind) => PERIOD_KINDS.includes(kind)),
     period,
