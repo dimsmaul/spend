@@ -57,7 +57,7 @@ describe("Spend Comprehensive Opaque-Box E2E Refinements Test Suite (R1–R11)",
 
         renderWithAuth(<InboxPage />);
 
-        const firstApproveBtn = screen.getAllByRole("button", { name: /Setuju/i })[0];
+        const firstApproveBtn = screen.getAllByRole("button", { name: /^Setujui$/ })[0];
         fireEvent.click(firstApproveBtn);
 
         await waitFor(() => {
@@ -202,7 +202,7 @@ describe("Spend Comprehensive Opaque-Box E2E Refinements Test Suite (R1–R11)",
 
         renderWithAuth(<InboxPage />);
 
-        const btn = screen.getAllByRole("button", { name: /Setuju/i })[0];
+        const btn = screen.getAllByRole("button", { name: /^Setujui$/ })[0];
         fireEvent.click(btn);
         fireEvent.click(btn);
 
@@ -302,7 +302,7 @@ describe("Spend Comprehensive Opaque-Box E2E Refinements Test Suite (R1–R11)",
       expect(screen.getByText("Starbucks Reserve Roastery")).toBeDefined();
 
       const approveSpy = spyOn(inboxApi, "approveInboxItem").mockResolvedValue(undefined as any);
-      const approveBtn = screen.getAllByRole("button", { name: /Setuju/i })[0];
+      const approveBtn = screen.getAllByRole("button", { name: /^Setujui$/ })[0];
       fireEvent.click(approveBtn);
 
       await waitFor(() => {

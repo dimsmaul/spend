@@ -27,7 +27,7 @@ export const CsvImportDialog: React.FC<CsvImportDialogProps> = ({ state }) => {
         <form id="csv-import-form" onSubmit={form.handleSubmit(onSubmit)}>
           <Input
             type="file"
-            accept=".csv,.txt"
+            accept=".csv,.txt,.pdf"
             ref={state.fileInputRef}
             onChange={state.handleFileUpload}
             className="hidden"
@@ -45,7 +45,7 @@ export const CsvImportDialog: React.FC<CsvImportDialogProps> = ({ state }) => {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="bca">BCA (KlikBCA / myBCA CSV)</SelectItem>
+                      <SelectItem value="bca">BCA (e-Statement PDF / CSV)</SelectItem>
                       <SelectItem value="mandiri">Bank Mandiri (Livin' CSV)</SelectItem>
                       <SelectItem value="bri">BRI (BRImo CSV)</SelectItem>
                       <SelectItem value="bni">BNI (wondr by BNI CSV)</SelectItem>
@@ -56,6 +56,36 @@ export const CsvImportDialog: React.FC<CsvImportDialogProps> = ({ state }) => {
                 </Field>
               )}
             />
+
+            <Controller
+              name="walletId"
+              control={form.control}
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel htmlFor="csv-import-wallet">{t("inbox.pickWallet")}</FieldLabel>
+                  <Select value={field.value || null} onValueChange={(val) => val && field.onChange(val)}>
+                    <SelectTrigger id="csv-import-wallet">
+                      <SelectValue placeholder={t("inbox.pickWallet")}>
+                        {(id: string | null) => state.wallets.find((w) => w.id === id)?.name ?? t("inbox.pickWallet")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {state.wallets.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            />
+
+            {state.pdfResult && (
+              <p role="status" className={state.pdfResult.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
+                {state.pdfResult.message}
+              </p>
+            )}
 
             <Button
               type="submit"

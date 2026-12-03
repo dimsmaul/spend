@@ -3,7 +3,14 @@ import { useWallets } from "@/features/wallets";
 import { useI18n } from "@/i18n";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { usePagination } from "@/hooks/use-pagination";
-import { useInbox, useApproveInboxItem, useDiscardInboxItem } from "../query/queries";
+import {
+  useInbox,
+  useApproveInboxItem,
+  useApproveInboxItems,
+  useDiscardInboxItem,
+  useDiscardInboxItems,
+} from "../query/queries";
+import type { InboxItem } from "../types";
 
 export function useInboxPage() {
   const { t } = useI18n();
@@ -27,7 +34,10 @@ export function useInboxPage() {
   };
   const { data: wallets = [] } = useWallets();
   const approveMutation = useApproveInboxItem();
+  const approveManyMutation = useApproveInboxItems();
   const discardMutation = useDiscardInboxItem();
+  const discardManyMutation = useDiscardInboxItems();
+  const [selected, setSelected] = useState<string[]>([]);
 
   const handleApprove = async (id: string) => {
     const item = inboxItems.find((i) => i.id === id);
@@ -38,28 +48,36 @@ export function useInboxPage() {
         item,
         walletId: wallet ? wallet.id : "",
         category: item.category || "Lainnya",
-        type: "EXPENSE",
+        type: item.type,
       }),
       id
     );
   };
 
+  /** Drafts on the server; ones without a known wallet go to the first wallet, as a single approve does. */
+  const approveMany = (items: InboxItem[]) =>
+    approveManyMutation.mutateAsync({ ids: items.map((i) => i.id), fallbackWalletId: wallets[0]?.id ?? null });
+
   const handleApproveAll = async () => {
-    await run(async () => {
-      for (const item of inboxItems) {
-        const wallet = wallets.find((w) => w.id === item.wallet_id) || wallets[0];
-        await approveMutation.mutateAsync({
-          item,
-          walletId: wallet ? wallet.id : "",
-          category: item.category || "Lainnya",
-          type: "EXPENSE",
-        });
-      }
-    }, "all");
+    await run(() => approveMany(inboxItems), "all");
   };
 
   const handleDiscard = async (id: string) => {
     await run(() => discardMutation.mutateAsync(id), id);
+  };
+
+  /** Still-pending drafts among the ticked ids: a selection never outlives the drafts it points at. */
+  const selectedItems = inboxItems.filter((i) => selected.includes(i.id));
+  const toggleSelected = (ids: string[], on: boolean) =>
+    setSelected((prev) => (on ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id))));
+  const clearSelection = () => setSelected([]);
+
+  const handleApproveSelected = async () => {
+    await run(() => approveMany(selectedItems).finally(clearSelection), "selected");
+  };
+
+  const handleDiscardSelected = async () => {
+    await run(() => discardManyMutation.mutateAsync(selectedItems.map((i) => i.id)).finally(clearSelection), "selected");
   };
 
   const pagination = usePagination(inboxItems);
@@ -76,5 +94,10 @@ export function useInboxPage() {
     handleApprove,
     handleApproveAll,
     handleDiscard,
+    selectedIds: selectedItems.map((i) => i.id),
+    toggleSelected,
+    clearSelection,
+    handleApproveSelected,
+    handleDiscardSelected,
   };
 }

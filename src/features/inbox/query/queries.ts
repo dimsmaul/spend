@@ -1,3 +1,4 @@
+import type { BcaStatement } from "../import/bca-statement";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as inboxApi from "./inbox";
 import type { TransactionType } from "@/types";
@@ -20,6 +21,17 @@ export function useCreateInboxItem() {
   });
 }
 
+export function useImportStatement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ statement, walletId }: { statement: BcaStatement; walletId: string }) =>
+      inboxApi.importStatement(statement, walletId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
 export function useApproveInboxItem() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -34,14 +46,24 @@ export function useApproveInboxItem() {
       category: string;
       type?: TransactionType;
     }) => inboxApi.approveInboxItem(item, walletId, category, type),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["inbox"] });
-      queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      queryClient.invalidateQueries({ queryKey: ["wallets"] });
-      queryClient.invalidateQueries({ queryKey: ["budgets"] });
-      queryClient.invalidateQueries({ queryKey: ["goals"] });
-    },
+    onSuccess: () => invalidateApproved(queryClient),
   });
+}
+
+/** Many drafts at once, on the server. Caches refresh even after a failure: part of a batch may be in. */
+export function useApproveInboxItems() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, fallbackWalletId }: { ids: string[]; fallbackWalletId: string | null }) =>
+      inboxApi.approveInboxItems(ids, fallbackWalletId),
+    onSettled: () => invalidateApproved(queryClient),
+  });
+}
+
+function invalidateApproved(queryClient: ReturnType<typeof useQueryClient>) {
+  for (const key of ["inbox", "transactions", "wallets", "budgets", "goals"]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
 }
 
 export function useDiscardInboxItem() {
@@ -49,6 +71,16 @@ export function useDiscardInboxItem() {
   return useMutation({
     mutationFn: inboxApi.discardInboxItem,
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
+export function useDiscardInboxItems() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: inboxApi.discardInboxItems,
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },
   });

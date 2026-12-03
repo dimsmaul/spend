@@ -1,8 +1,9 @@
 import React from "react";
-import { Inbox, FileSpreadsheet, CheckCheck, Loader2 } from "lucide-react";
+import { Inbox, FileSpreadsheet, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useI18n } from "@/i18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
@@ -15,6 +16,10 @@ export const InboxPage: React.FC = () => {
   const { t } = useI18n();
   const page = useInboxPage();
   const csvForm = useCsvImportForm(page.wallets, page.run);
+  const pageIds = page.pagination.pageItems.map((i) => i.id);
+  const pageSelected = pageIds.filter((id) => page.selectedIds.includes(id)).length;
+  const selectedCount = page.selectedIds.length;
+  const bulkBusy = page.isBusy("all") || page.isBusy("selected");
 
   return (
     <div className="space-y-6">
@@ -33,7 +38,7 @@ export const InboxPage: React.FC = () => {
           </Button>
 
           {page.inboxItems.length > 0 && (
-            <Button onClick={page.handleApproveAll} disabled={page.isBusy("all")} className="gap-1.5">
+            <Button onClick={page.handleApproveAll} disabled={bulkBusy} className="gap-1.5">
               {page.isBusy("all") ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />} {t("inbox.approveAll", { count: page.inboxItems.length })}
             </Button>
           )}
@@ -69,15 +74,45 @@ export const InboxPage: React.FC = () => {
               </p>
             </div>
           ) : (
-            page.pagination.pageItems.map((item) => (
+            <>
+            <div className="flex flex-wrap items-center gap-3 border-b pb-3">
+              <Checkbox
+                checked={pageSelected > 0 && pageSelected === pageIds.length}
+                indeterminate={pageSelected > 0 && pageSelected < pageIds.length}
+                disabled={bulkBusy}
+                onCheckedChange={(checked) => page.toggleSelected(pageIds, checked === true)}
+                aria-label={t("inbox.selectPage")}
+              />
+              <span className="text-sm text-muted-foreground">
+                {selectedCount ? t("inbox.selectedCount", { count: selectedCount }) : t("inbox.selectPage")}
+              </span>
+              {selectedCount > 0 && (
+                <div className="ml-auto flex items-center gap-1.5">
+                  <Button size="sm" onClick={page.handleApproveSelected} disabled={bulkBusy} className="gap-1 text-xs">
+                    {page.isBusy("selected") ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="h-3.5 w-3.5" />}{" "}
+                    {t("inbox.approveSelected", { count: selectedCount })}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={page.handleDiscardSelected} disabled={bulkBusy} className="gap-1 text-xs">
+                    <Trash2 className="h-3.5 w-3.5" /> {t("inbox.discardSelected", { count: selectedCount })}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={page.clearSelection} disabled={bulkBusy} className="text-xs">
+                    {t("inbox.clearSelection")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {page.pagination.pageItems.map((item) => (
               <InboxItemRow
                 key={item.id}
                 item={item}
-                busy={page.isBusy(item.id) || page.isBusy("all")}
+                busy={page.isBusy(item.id) || bulkBusy}
+                selected={page.selectedIds.includes(item.id)}
+                onSelect={(id, on) => page.toggleSelected([id], on)}
                 onApprove={page.handleApprove}
                 onDiscard={page.handleDiscard}
               />
-            ))
+            ))}
+            </>
           )}
           <ListPagination
             page={page.pagination.page}
