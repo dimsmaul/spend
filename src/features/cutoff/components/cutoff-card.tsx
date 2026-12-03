@@ -50,6 +50,12 @@ export const CutoffCard: React.FC = () => {
                         </FieldLabel>
                       </Field>
                       <Field orientation="horizontal">
+                        <RadioGroupItem id="cutoff-mode-last-day" value="LAST_DAY" />
+                        <FieldLabel htmlFor="cutoff-mode-last-day" className="font-normal">
+                          {t("cutoff.modeLastDay")}
+                        </FieldLabel>
+                      </Field>
+                      <Field orientation="horizontal">
                         <RadioGroupItem id="cutoff-mode-workday" value="LAST_WORKDAY" />
                         <FieldLabel htmlFor="cutoff-mode-workday" className="font-normal">
                           {t("cutoff.modeWorkday")}

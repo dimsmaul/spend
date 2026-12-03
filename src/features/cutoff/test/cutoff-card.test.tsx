@@ -38,6 +38,15 @@ describe("CutoffCard", () => {
     expect(await fetchCutoff()).toEqual({ mode: "LAST_WORKDAY", day: 1, starts: { "2026-06": "2026-05-28" } });
   });
 
+  it("saves the last-day rule", async () => {
+    renderCard();
+    fireEvent.click(await screen.findByText("Hari terakhir di bulan sebelumnya (tanggal 28, 29, 30, atau 31)"));
+    expect(screen.queryByLabelText("Tanggal cut-off")).toBeNull(); // no day to pick
+    fireEvent.submit(document.getElementById("cutoff-form")!);
+    await waitFor(() => expect(fakeSupabase.tables.app_settings.length).toBe(1));
+    expect((await fetchCutoff()).mode).toBe("LAST_DAY");
+  });
+
   it("rejects a day outside 1-31 and saves nothing", async () => {
     renderCard();
     const day = (await screen.findByLabelText("Tanggal cut-off")) as HTMLInputElement;

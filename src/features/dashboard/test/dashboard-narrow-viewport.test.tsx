@@ -36,7 +36,7 @@ function renderLayoutWithWidth(width: number, children: React.ReactNode) {
 
   return render(
     <AuthContext.Provider value={authValue}>
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/?range=all"]}>
         <AppLayout>{children}</AppLayout>
       </MemoryRouter>
     </AuthContext.Provider>

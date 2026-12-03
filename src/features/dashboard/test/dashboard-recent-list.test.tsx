@@ -170,7 +170,8 @@ describe("Empirical Challenger M3: Adversarial Validation of TransactionsPage (R
         isLoading: false,
       } as any);
 
-      const { container } = renderComponent(<DashboardPage />, "/");
+      // Fixed November dates: "all time" keeps them in range whatever today is.
+      const { container } = renderComponent(<DashboardPage />, "/?range=all");
 
       const recentContent = container.querySelector(".divide-y");
       expect(recentContent).toBeDefined();

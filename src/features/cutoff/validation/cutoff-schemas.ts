@@ -6,7 +6,7 @@ type T = I18nContextType["t"];
 /** Form fields are strings (what inputs hold); the hook converts the day to a number on submit. */
 export const makeCutoffSchema = (t: T) =>
   z.object({
-    mode: z.enum(["FIXED_DAY", "LAST_WORKDAY"]),
+    mode: z.enum(["FIXED_DAY", "LAST_DAY", "LAST_WORKDAY"]),
     day: z.string().refine((v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 31, t("cutoff.errors.day")),
     starts: z.array(
       z.object({
