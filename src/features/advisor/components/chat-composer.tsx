@@ -131,6 +131,24 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
           </span>
         </div>
       )}
+      {/* the document sent earlier in this chat still goes with each question, for the next rows */}
+      {!file && !chat.attaching && chat.carried && (
+        <p className="flex items-center gap-1 px-1 text-xs text-muted-foreground">
+          <FileText className="size-3.5 shrink-0" />
+          <span className="truncate">{t("advisor.attach.earlier", { name: chat.carried.name })}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="rounded-full"
+            aria-label={t("advisor.attach.stop", { name: chat.carried.name })}
+            disabled={chat.isTyping}
+            onClick={chat.dropCarried}
+          >
+            <X />
+          </Button>
+        </p>
+      )}
       {chat.attachError && (
         <p role="alert" className="px-1 text-xs text-destructive">
           {chat.attachError}
@@ -207,11 +225,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
 
       {/* what leaves the app with the next message */}
       <p className="px-1 text-xs text-muted-foreground">
-        {chat.mentions.length || file
+        {chat.mentions.length || file || chat.carried
           ? t("advisor.sending", {
               list: [
                 ...chat.mentions.map((kind) => t(MENTION_META[kind].label)),
-                ...(file ? [t("advisor.attach.sending", { name: file.name })] : []),
+                ...(file || chat.carried ? [t("advisor.attach.sending", { name: (file ?? chat.carried)!.name })] : []),
               ].join(", "),
             })
           : t("advisor.sendingNothing")}

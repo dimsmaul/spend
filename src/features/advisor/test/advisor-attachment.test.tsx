@@ -78,7 +78,15 @@ describe("reading files on the device", () => {
 function renderPage() {
   localStorage.setItem(LOCALE_STORAGE_KEY, "en");
   spyOn(cutoffQueries, "useCutoff").mockReturnValue({ data: undefined, isLoading: false } as any);
-  spyOn(advisorApi, "fetchAdvisorMessages").mockResolvedValue([]);
+  // what the chat has saved, as the database would return it
+  const saved: any[] = [];
+  spyOn(advisorApi, "fetchAdvisorMessages").mockImplementation(async () => [...saved]);
+  spyOn(advisorApi, "createSession").mockResolvedValue("s1");
+  spyOn(advisorApi, "saveAdvisorMessage").mockImplementation(async (m) => {
+    const row = { id: `m${saved.length}`, created_at: "2026-12-03T10:00:00Z", role: m.role, text: m.text };
+    saved.push(row);
+    return row;
+  });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <I18nProvider>
@@ -86,7 +94,10 @@ function renderPage() {
       </I18nProvider>
     </QueryClientProvider>,
   );
+  return saved;
 }
+
+const chip = (name: string) => screen.queryByRole("button", { name: `Remove ${name}` });
 
 const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 
@@ -108,15 +119,13 @@ async function ask(text: string) {
 }
 
 describe("sending an attached file", () => {
-  test("the file goes into the data block, never into the question, and stays attached", async () => {
-    renderPage();
+  test("the file goes into the data block, leaves the box into the bubble, and goes with the next question", async () => {
+    const saved = renderPage();
     spyOn(askApi, "loadContextData").mockResolvedValue({});
     const askSpy = spyOn(askApi, "askAdvisor").mockResolvedValue("ok");
-    spyOn(advisorApi, "createSession").mockResolvedValue("s1");
-    spyOn(advisorApi, "saveAdvisorMessage").mockImplementation(async (m) => ({ id: "m", created_at: "", ...m }) as any);
 
     await pick(new File(["date,amount\n2026-11-02,150000"], "mutasi.csv"));
-    await waitFor(() => expect(screen.getByText("mutasi.csv")).toBeDefined());
+    await waitFor(() => expect(chip("mutasi.csv")).not.toBeNull());
     expect(screen.getByText("2 rows")).toBeDefined();
 
     await ask("import this");
@@ -128,8 +137,82 @@ describe("sending an attached file", () => {
       /^Today: \d{4}-\d{2}-\d{2}\. Currency: IDR\.\n\n## Attached file: mutasi\.csv\ndate,amount\n2026-11-02,150000$/,
     );
     expect(sent.images).toBeUndefined();
-    // still there for "the next 100 rows"
-    expect(screen.getByText("mutasi.csv")).toBeDefined();
+
+    // only the name is saved, as a line the bubble shows as a card
+    await waitFor(() => expect(saved[0]?.text).toBe("📎 mutasi.csv\nimport this"));
+    await waitFor(() => expect(screen.getByText("import this", { selector: "p" })).toBeDefined());
+    expect(screen.getByText("CSV")).toBeDefined();
+    expect(screen.queryByText("📎", { exact: false })).toBeNull();
+    // the box is empty again, but the file still goes with this chat's next question
+    expect(chip("mutasi.csv")).toBeNull();
+    expect(screen.getByText("Still using mutasi.csv from earlier in this chat")).toBeDefined();
+
+    await ask("the next 100 rows");
+    await waitFor(() => expect(askSpy).toHaveBeenCalledTimes(2));
+    expect(askSpy.mock.calls[1][0].context).toContain("## Attached file: mutasi.csv");
+    await waitFor(() => expect(saved[2]?.text).toBe("the next 100 rows"));
+
+    // removed, it is sent no more
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Stop sending mutasi.csv" }));
+    });
+    expect(screen.queryByText("Still using mutasi.csv from earlier in this chat")).toBeNull();
+    await ask("thanks");
+    await waitFor(() => expect(askSpy).toHaveBeenCalledTimes(3));
+    expect(askSpy.mock.calls[2][0].context).toBe("");
+  });
+
+  test("a failed send puts the question and the file back", async () => {
+    renderPage();
+    spyOn(askApi, "loadContextData").mockResolvedValue({});
+    const askSpy = spyOn(askApi, "askAdvisor").mockRejectedValue(new Error("advisor.errors.failed"));
+
+    await pick(new File(["date,amount\n2026-11-02,150000"], "mutasi.csv"));
+    await waitFor(() => expect(chip("mutasi.csv")).not.toBeNull());
+    await ask("import this");
+
+    await waitFor(() => expect(askSpy).toHaveBeenCalled());
+    await waitFor(() => expect(box().value).toBe("import this"));
+    expect(chip("mutasi.csv")).not.toBeNull();
+    expect(screen.queryByText("Still using mutasi.csv from earlier in this chat")).toBeNull();
+  });
+
+  test("a sent photo shows in the bubble, and is not sent again", async () => {
+    const saved = renderPage();
+    const photo = "data:image/jpeg;base64,/9j/4AAQ";
+    spyOn(attachmentMod, "readAttachment").mockResolvedValue({ name: "struk.jpg", image: photo, size: { unit: "photo", count: 1 } });
+    spyOn(askApi, "loadContextData").mockResolvedValue({});
+    const askSpy = spyOn(askApi, "askAdvisor").mockResolvedValue("ok");
+
+    await pick(new File(["x"], "struk.jpg"));
+    await waitFor(() => expect(chip("struk.jpg")).not.toBeNull());
+    await ask("import this");
+    await waitFor(() => expect(saved[0]?.text).toBe("📎 struk.jpg\nimport this"));
+    await waitFor(() => expect((screen.getByRole("img", { name: "struk.jpg" }) as HTMLImageElement).src).toBe(photo));
+    expect(askSpy.mock.calls[0][0].images).toEqual([photo]);
+
+    await ask("thanks");
+    await waitFor(() => expect(askSpy).toHaveBeenCalledTimes(2));
+    expect(askSpy.mock.calls[1][0].images).toBeUndefined();
+  });
+
+  test("a saved question shows its file by name after a reload", async () => {
+    localStorage.setItem(LOCALE_STORAGE_KEY, "en");
+    spyOn(cutoffQueries, "useCutoff").mockReturnValue({ data: undefined, isLoading: false } as any);
+    spyOn(advisorApi, "fetchAdvisorMessages").mockResolvedValue([
+      { id: "a", role: "user", text: "📎 struk.jpg\nimport this", created_at: "2026-12-03T10:00:00Z" },
+    ]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <I18nProvider>
+          <AdvisorPage />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("struk.jpg")).toBeDefined());
+    expect(screen.getByText("photo")).toBeDefined();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("import this", { selector: "p" })).toBeDefined();
   });
 
   test("a file too long with the mentioned data is refused before anything is sent", async () => {

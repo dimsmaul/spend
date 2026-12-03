@@ -10,7 +10,7 @@ import { buildContext, MAX_CONTEXT, todayLine, type Period, type RefMap } from "
 import { findMentions, PERIOD_KINDS } from "../domain/mentions";
 import { splitReply, waitsForConfirm, type Change, type ImportRow, type Proposal, type SplitReply } from "../domain/actions";
 import { receipt } from "../domain/receipt";
-import { attachedSection, readAttachment, type Attachment } from "../domain/attachment";
+import { attachedSection, readAttachment, withFile, type Attachment } from "../domain/attachment";
 import { importTransactions, moveTransactions, PartialApplyError } from "../query/apply-proposal";
 import { ChangeError, runChanges } from "../query/apply-changes";
 import { fetchCategories } from "@/features/categories/query/categories";
@@ -37,7 +37,7 @@ export function useAdvisorChat() {
   const cutoffQuery = useCutoff();
 
   // The question being answered, and how long the chat was when it was sent.
-  const [pending, setPending] = useState<{ text: string; after: number } | null>(null);
+  const [pending, setPending] = useState<{ text: string; after: number; image?: string } | null>(null);
   const [monthsBack, setMonthsBack] = useState(0);
   const run = useSingleFlight();
   const [sendError, setSendError] = useState<string | null>(null);
@@ -52,8 +52,14 @@ export function useAdvisorChat() {
   } | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
-  // Kept after a send until removed, so "the next 100 rows" can be asked with the file still there.
+  // The file picked for the next message. It leaves the box once sent, like the question.
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // The last document sent in this chat. Only kept here: it goes with later questions, so "the next
+  // 100 rows" can be asked, until the user removes it or opens another chat.
+  const [carried, setCarried] = useState<Attachment | null>(null);
+  // Photos of the questions sent since the page opened, by message id. Never saved: after a reload
+  // only the file name is shown.
+  const [pictures, setPictures] = useState<Record<string, string>>({});
   const [attaching, setAttaching] = useState<string | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
 
@@ -76,11 +82,17 @@ export function useAdvisorChat() {
     // The period must follow the saved cut-off, so wait until it is known.
     if (!question || isTyping || applying || attaching || cutoffQuery.isLoading) return;
 
+    // A newly picked file wins over the one from earlier.
+    const fresh = attachment;
+    const file = fresh ?? carried;
+    const shown = fresh ? withFile(fresh.name, question) : question;
     form.reset({ message: "" });
+    setAttachment(null);
+    setAttachError(null);
     setSendError(null);
     setOffer(null);
     setApplyError(null);
-    setPending({ text: question, after: messages.length });
+    setPending({ text: shown, after: messages.length, image: fresh?.image });
     let answered: Answered | null = null;
     try {
       const kinds = findMentions(question);
@@ -89,18 +101,18 @@ export function useAdvisorChat() {
       const records = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs);
       const context = [
         // A statement often prints day and month only.
-        records || (attachment ? todayLine(todayLocal()) : ""),
-        attachment?.text ? attachedSection(attachment) : "",
+        records || (file ? todayLine(todayLocal()) : ""),
+        file?.text ? attachedSection(file) : "",
       ]
         .filter(Boolean)
         .join("\n\n");
       if (context.length > MAX_CONTEXT) {
-        throw new Error(attachment?.text ? "advisor.attach.tooLong" : "advisor.errors.context_too_long");
+        throw new Error(file?.text ? "advisor.attach.tooLong" : "advisor.errors.context_too_long");
       }
       const reply = await askAdvisor({
         message: question,
         context,
-        images: attachment?.image ? [attachment.image] : undefined,
+        images: file?.image ? [file.image] : undefined,
         history: messages.slice(-10).map(({ role, text: body }) => ({ role, text: body })),
       });
       // Saved only once there is an answer, so a failed question leaves no orphan in the history.
@@ -108,9 +120,12 @@ export function useAdvisorChat() {
       const sessionId = choice === null ? await createSession() : choice;
       // The block itself is not saved: it is shown as a card instead.
       const split = splitReply(reply);
-      await sendMessageMutation.mutateAsync({ role: "user", text: question, sessionId });
+      const saved = await sendMessageMutation.mutateAsync({ role: "user", text: shown, sessionId });
+      if (fresh?.image) setPictures((all) => ({ ...all, [saved.id]: fresh.image! }));
       await sendMessageMutation.mutateAsync({ role: "model", text: split.text || t("advisor.action.proposed"), sessionId });
       answered = { split, sessionId, refs, period };
+      // A document goes with later questions, for the next batch of rows; a photo is not sent again.
+      if (fresh) setCarried(fresh.text ? fresh : null);
       if (choice === null) {
         // Loaded before switching to it, so the chat does not blink empty.
         await client.fetchQuery(messagesQuery(sessionId));
@@ -120,6 +135,8 @@ export function useAdvisorChat() {
     } catch (err) {
       // The question goes back into the box, so it can be sent again (unless a new one was typed).
       if (!form.getValues("message")) form.setValue("message", question);
+      // So does the file, unless another one was picked meanwhile.
+      if (fresh) setAttachment((picked) => picked ?? fresh);
       setSendError(err instanceof Error && err.message ? t(err.message) : t("common.somethingWrong"));
     } finally {
       setPending(null);
@@ -217,6 +234,7 @@ export function useAdvisorChat() {
     setSendError(null);
     setOffer(null);
     setApplyError(null);
+    setCarried(null);
     setChoice(next);
   };
 
@@ -283,6 +301,10 @@ export function useAdvisorChat() {
     sendError,
     // null once the saved question has arrived, so its bubble never shows twice
     pending: pending && messages.length <= pending.after ? pending.text : null,
+    pendingImage: pending?.image,
+    pictures,
+    carried,
+    dropCarried: () => setCarried(null),
     isTyping,
     quickPrompts,
     form,

@@ -63,12 +63,13 @@ export const AdvisorPage: React.FC = () => {
         ) : (
           <div className="flex flex-col gap-6 py-2">
             {chat.messages.map((m) => (
-              <ChatMessage key={m.id} message={m} locale={chat.locale} />
+              <ChatMessage key={m.id} message={m} locale={chat.locale} image={chat.pictures[m.id]} />
             ))}
             {chat.pending && (
               <ChatMessage
                 message={{ id: "pending", role: "user", text: chat.pending, created_at: new Date().toISOString() }}
                 locale={chat.locale}
+                image={chat.pendingImage}
               />
             )}
             <ProposalCard chat={chat} />

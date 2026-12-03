@@ -28,9 +28,27 @@ const fail = (code: string): never => {
   throw new Error(`advisor.attach.${code}`);
 };
 
+/** A file name on one line, without account numbers (statement names often carry one). */
+const cleanName = (name: string) => redactLongDigits(name.replace(/[\r\n|]+/g, " ").trim());
+
 /** Neither the name nor the text may add lines to the header, and both drop account numbers. */
 export const attachedSection = (attachment: Attachment) =>
-  `## Attached file: ${redactLongDigits(attachment.name.replace(/[\r\n|]+/g, " ").trim())}\n${attachment.text ?? ""}`;
+  `## Attached file: ${cleanName(attachment.name)}\n${attachment.text ?? ""}`;
+
+/**
+ * The saved question starts with this line when a file went with it. Only the name is saved, never
+ * the file; the bubble shows the line as a card, and other apps show it as plain text.
+ */
+const FILE_MARK = "📎 ";
+export const withFile = (name: string, text: string) => `${FILE_MARK}${cleanName(name)}\n${text}`;
+
+export function splitFile(text: string): { file: string | null; text: string } {
+  if (!text.startsWith(FILE_MARK)) return { file: null, text };
+  const end = text.indexOf("\n");
+  return end < 0
+    ? { file: text.slice(FILE_MARK.length), text: "" }
+    : { file: text.slice(FILE_MARK.length, end), text: text.slice(end + 1) };
+}
 
 /** PDF text items as printed lines, cells kept apart by " | " so amounts never join into one number. */
 export function pdfToText(items: PdfTextItem[]): string {
