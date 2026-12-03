@@ -183,6 +183,33 @@ describe("attached files", () => {
     }
   });
 
+  it("hands Claude the photo as an image block after the question", async () => {
+    const created: any[] = [];
+    const handle = createHandler({
+      env: (name) => baseEnv[name],
+      fetch: (async (url: any) =>
+        String(url).includes("/rest/v1/bot_config")
+          ? Response.json([{ value: { provider: "anthropic", anthropic_key: "sk-ant" } }])
+          : Response.json({ email: "owner@example.com", email_confirmed_at: "x" })) as typeof fetch,
+      anthropic: () => ({
+        messages: { create: async (body: any) => (created.push(body), { content: [{ type: "text", text: "ok" }] }) },
+        models: { retrieve: async () => ({}) },
+      }),
+    });
+    const response = await handle(
+      new Request("https://fn.example", {
+        method: "POST",
+        headers: { authorization: "Bearer t", apikey: "pk" },
+        body: JSON.stringify({ message: "q", images: [photo], actions: true }),
+      }),
+    );
+    expect(await response.json()).toEqual({ reply: "ok" });
+    expect(created[0].messages.at(-1).content).toEqual([
+      { type: "text", text: "q" },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "/9j/4AAQSkZJRg==" } },
+    ]);
+  });
+
   it("says when the chosen model cannot read pictures", async () => {
     const noVision = () => Response.json({ error: { message: "No endpoints found that support image input" } }, { status: 404 });
     const test = setup({ upstream: noVision });

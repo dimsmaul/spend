@@ -61,7 +61,7 @@ export function sheetsToText(XLSX: typeof XLSXModule, workbook: XLSXModule.WorkB
 }
 
 const extension = (name: string) => name.toLowerCase().split(".").pop() ?? "";
-const rows = (text: string) => text.split("\n").filter((line) => line.trim()).length;
+const rows = (text: string) => text.split("\n").filter((line) => line.trim() && !line.startsWith("### Sheet: ")).length;
 
 async function shrinkPhoto(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file).catch(() => fail("photoUnreadable"));
@@ -93,7 +93,7 @@ export async function readAttachment(file: File): Promise<Attachment> {
   } else if (type === "pdf") {
     const items = await readPdfText(file);
     text = pdfToText(items);
-    size = { unit: "pages", count: Math.max(0, ...items.map((item) => item.page)) };
+    size = { unit: "pages", count: items.at(-1)?.page ?? 0 };
   } else if (type === "xlsx" || type === "xls") {
     // SheetJS is loaded only when a spreadsheet is picked.
     const XLSX = await import("xlsx");

@@ -51,6 +51,15 @@ describe("reading files on the device", () => {
     expect(sheetsToText(XLSX, read)).toBe('### Sheet: Nov\nTanggal,Keterangan,Jumlah\n2026-11-02,"Kopi, susu",27500');
   });
 
+  test("a date saved by Excel (a serial with its own format) comes out as ISO, in .xlsx and .xls", () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, { "!ref": "A1:A1", A1: { t: "n", v: 46328, z: "dd/mm/yyyy" } }, "S");
+    for (const bookType of ["xlsx", "biff8"] as const) {
+      const read = XLSX.read(XLSX.write(book, { type: "array", bookType }), { type: "array", cellDates: true });
+      expect(sheetsToText(XLSX, read)).toBe("### Sheet: S\n2026-11-02");
+    }
+  });
+
   test("a CSV is read as text with account numbers removed, dates and amounts kept", async () => {
     const csv = "date,desc,amount\n2026-11-02 10:30:00,TRSF 0123456789,150000\n";
     const read = await readAttachment(new File([csv], "mutasi 0123456789.csv", { type: "application/vnd.ms-excel" }));
@@ -114,7 +123,10 @@ describe("sending an attached file", () => {
     await waitFor(() => expect(askSpy).toHaveBeenCalled());
     const sent = askSpy.mock.calls[0][0];
     expect(sent.message).toBe("import this");
-    expect(sent.context).toBe("## Attached file: mutasi.csv\ndate,amount\n2026-11-02,150000");
+    // a statement often has no year, so today's date leads even without a mention
+    expect(sent.context).toMatch(
+      /^Today: \d{4}-\d{2}-\d{2}\. Currency: IDR\.\n\n## Attached file: mutasi\.csv\ndate,amount\n2026-11-02,150000$/,
+    );
     expect(sent.images).toBeUndefined();
     // still there for "the next 100 rows"
     expect(screen.getByText("mutasi.csv")).toBeDefined();

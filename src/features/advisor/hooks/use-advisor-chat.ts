@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useI18n } from "@/i18n";
 import { addMonths, DEFAULT_CUTOFF, periodEnd, periodOf, periodStart, todayLocal } from "@/features/cutoff/query/cutoff-math";
 import { useCutoff } from "@/features/cutoff/query/queries";
-import { buildContext, MAX_CONTEXT, type Period, type RefMap } from "../domain/context";
+import { buildContext, MAX_CONTEXT, todayLine, type Period, type RefMap } from "../domain/context";
 import { findMentions, PERIOD_KINDS } from "../domain/mentions";
 import { splitReply, waitsForConfirm, type Change, type ImportRow, type Proposal, type SplitReply } from "../domain/actions";
 import { receipt } from "../domain/receipt";
@@ -86,8 +86,10 @@ export function useAdvisorChat() {
       const kinds = findMentions(question);
       const refs: RefMap = new Map();
       // The file goes last, so nothing in it can pass for one of the record sections.
+      const records = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs);
       const context = [
-        buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs),
+        // A statement often prints day and month only.
+        records || (attachment ? todayLine(todayLocal()) : ""),
         attachment?.text ? attachedSection(attachment) : "",
       ]
         .filter(Boolean)
@@ -198,7 +200,9 @@ export function useAdvisorChat() {
       if (next.text && attachedSection(next).length > MAX_CONTEXT) throw new Error("advisor.attach.tooLong");
       setAttachment(next);
     } catch (err) {
-      setAttachError(err instanceof Error && err.message ? t(err.message) : t("advisor.attach.unreadable"));
+      // Only our own keys are shown; a library's message is not for the user.
+      const key = err instanceof Error && /^(advisor|inbox)\./.test(err.message) ? err.message : "advisor.attach.unreadable";
+      setAttachError(t(key));
     } finally {
       setAttaching(null);
     }
