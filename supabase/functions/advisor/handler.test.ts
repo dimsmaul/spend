@@ -148,3 +148,47 @@ describe("failures", () => {
     expect(preflight.status).toBe(204);
   });
 });
+
+describe("attached files", () => {
+  const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+  it("sends a photo as a picture part next to the question, only to an app that can import", async () => {
+    const test = setup();
+    await test.ask({ message: "import this @dompet", context: "## Wallets", images: [photo], actions: true });
+    const sent = JSON.parse(test.providerCalls()[0].init.body).messages;
+    expect(sent.at(-1).content).toEqual([
+      { type: "text", text: "<data>\n## Wallets\n</data>\n\nimport this @dompet" },
+      { type: "image_url", image_url: { url: photo } },
+    ]);
+    expect(sent[0].content).toContain("## Attached file:");
+    expect(sent[0].content).toContain("140 left");
+
+    const old = setup();
+    await old.ask({ message: "q", images: [photo] });
+    expect(JSON.parse(old.providerCalls()[0].init.body).messages.at(-1).content).toBe("q");
+  });
+
+  it("refuses too many, too large or foreign pictures without calling the provider", async () => {
+    const cases: [unknown, string][] = [
+      [Array(LIMITS.images + 1).fill(photo), "too_many_images"],
+      [[`data:image/jpeg;base64,${"A".repeat(LIMITS.image)}`], "image_too_large"],
+      [["data:image/svg+xml;base64,PHN2Zz4="], "bad_image"],
+      [["https://example.com/a.jpg"], "bad_image"],
+      [[42], "bad_image"],
+    ];
+    for (const [images, code] of cases) {
+      const test = setup();
+      expect(await error(await test.ask({ message: "q", images, actions: true }))).toEqual([400, code]);
+      expect(test.providerCalls()).toHaveLength(0);
+    }
+  });
+
+  it("says when the chosen model cannot read pictures", async () => {
+    const noVision = () => Response.json({ error: { message: "No endpoints found that support image input" } }, { status: 404 });
+    const test = setup({ upstream: noVision });
+    expect(await error(await test.ask({ message: "q", images: [photo], actions: true }))).toEqual([400, "images_unsupported"]);
+    // Without a picture the same failure is a plain provider error.
+    const text = setup({ upstream: noVision });
+    expect(await error(await text.ask({ message: "q", actions: true }))).toEqual([502, "provider_error"]);
+  });
+});

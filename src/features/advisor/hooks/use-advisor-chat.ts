@@ -10,6 +10,7 @@ import { buildContext, MAX_CONTEXT, type Period, type RefMap } from "../domain/c
 import { findMentions, PERIOD_KINDS } from "../domain/mentions";
 import { splitReply, waitsForConfirm, type Change, type ImportRow, type Proposal, type SplitReply } from "../domain/actions";
 import { receipt } from "../domain/receipt";
+import { attachedSection, readAttachment, type Attachment } from "../domain/attachment";
 import { importTransactions, moveTransactions, PartialApplyError } from "../query/apply-proposal";
 import { ChangeError, runChanges } from "../query/apply-changes";
 import { fetchCategories } from "@/features/categories/query/categories";
@@ -51,6 +52,10 @@ export function useAdvisorChat() {
   } | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  // Kept after a send until removed, so "the next 100 rows" can be asked with the file still there.
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [attaching, setAttaching] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
 
   const form = useForm<MessageValues>({
     resolver: zodResolver(messageSchema),
@@ -69,7 +74,7 @@ export function useAdvisorChat() {
   const send = async (text: string) => {
     const question = text.trim();
     // The period must follow the saved cut-off, so wait until it is known.
-    if (!question || isTyping || applying || cutoffQuery.isLoading) return;
+    if (!question || isTyping || applying || attaching || cutoffQuery.isLoading) return;
 
     form.reset({ message: "" });
     setSendError(null);
@@ -80,11 +85,20 @@ export function useAdvisorChat() {
     try {
       const kinds = findMentions(question);
       const refs: RefMap = new Map();
-      const context = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs);
-      if (context.length > MAX_CONTEXT) throw new Error("advisor.errors.context_too_long");
+      // The file goes last, so nothing in it can pass for one of the record sections.
+      const context = [
+        buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs),
+        attachment?.text ? attachedSection(attachment) : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      if (context.length > MAX_CONTEXT) {
+        throw new Error(attachment?.text ? "advisor.attach.tooLong" : "advisor.errors.context_too_long");
+      }
       const reply = await askAdvisor({
         message: question,
         context,
+        images: attachment?.image ? [attachment.image] : undefined,
         history: messages.slice(-10).map(({ role, text: body }) => ({ role, text: body })),
       });
       // Saved only once there is an answer, so a failed question leaves no orphan in the history.
@@ -175,6 +189,21 @@ export function useAdvisorChat() {
     if (later.length) setOffer({ proposal: { kind: "changes", changes: later }, error: null, sessionId, refs, period: asked });
   };
 
+  /** Reads a picked file on the device. A file too long to ever send is refused right away. */
+  const attach = async (file: File) => {
+    setAttachError(null);
+    setAttaching(file.name);
+    try {
+      const next = await readAttachment(file);
+      if (next.text && attachedSection(next).length > MAX_CONTEXT) throw new Error("advisor.attach.tooLong");
+      setAttachment(next);
+    } catch (err) {
+      setAttachError(err instanceof Error && err.message ? t(err.message) : t("advisor.attach.unreadable"));
+    } finally {
+      setAttaching(null);
+    }
+  };
+
   const guardedSend = (text: string) => run(() => send(text));
   const onSubmit = (values: MessageValues) => guardedSend(values.message);
 
@@ -255,7 +284,15 @@ export function useAdvisorChat() {
     form,
     onSubmit,
     send: guardedSend,
-    canSend: !!message.trim() && !isTyping && !applying && !cutoffQuery.isLoading,
+    canSend: !!message.trim() && !isTyping && !applying && !attaching && !cutoffQuery.isLoading,
+    attachment,
+    attaching,
+    attachError,
+    attach,
+    detach: () => {
+      setAttachment(null);
+      setAttachError(null);
+    },
     mentions,
     usesPeriod: mentions.some((kind) => PERIOD_KINDS.includes(kind)),
     period,

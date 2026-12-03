@@ -10,8 +10,17 @@ const MAX_TEXT = 20_000;
 /** Server error codes that have their own wording. */
 const KNOWN = ["not_signed_in", "not_allowed", "not_configured", "no_credit", "rate_limited"];
 
-/** Card and account numbers (10+ digits, spaces or dashes allowed) never leave the device. */
-export const redactLongDigits = (text: string) => text.replace(/\d(?:[ -]?\d){9,}/g, "[…]");
+const LEADING_DATE = /^(?:\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})/;
+
+/**
+ * Card and account numbers (10+ digits, spaces or dashes allowed) never leave the device. A run that
+ * starts with a date ("2026-11-02 10") keeps the date; the rest of the run is checked on its own.
+ */
+export const redactLongDigits = (text: string): string =>
+  text.replace(/\d(?:[ -]?\d){9,}/g, (run) => {
+    const date = LEADING_DATE.exec(run)?.[0];
+    return date ? date + redactLongDigits(run.slice(date.length)) : "[…]";
+  });
 
 /** A failure is thrown as a `transactions.serverErrors.<code>` translation key. */
 export async function parseReceiptWithServer(rawText: string): Promise<ScannedReceipt> {

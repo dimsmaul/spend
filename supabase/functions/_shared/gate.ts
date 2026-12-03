@@ -106,6 +106,9 @@ export interface ModelOptions {
   effort?: "low" | "medium" | "high";
 }
 
+const hasPicture = (messages: ModelMessage[]) =>
+  messages.some((m) => Array.isArray(m.content) && m.content.some((part: any) => part?.type === "image_url"));
+
 /** One model call. Returns the answer text, or the response to send back instead. */
 export async function askModel(
   deps: Deps,
@@ -135,6 +138,10 @@ export async function askModel(
   if (!upstream.ok) {
     // The provider's own message goes to the function log only: it may repeat the request.
     console.error(`OpenRouter ${upstream.status}`);
+    // A model without vision gets no endpoint: "No endpoints found that support image input" (404).
+    if (upstream.status === 404 && hasPicture(messages) && /image/i.test(await upstream.text().catch(() => ""))) {
+      return fail(400, "images_unsupported");
+    }
     if (upstream.status === 402) return fail(502, "no_credit");
     if (upstream.status === 429) return fail(429, "rate_limited");
     return fail(502, "provider_error");

@@ -1,8 +1,9 @@
 import React, { useRef, useState } from "react";
 import { Controller } from "react-hook-form";
-import { ArrowUp, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowUp, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Loader2, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { ACCEPT } from "../domain/attachment";
 import { completeMention, mentionWord, suggestMentions, type MentionKind } from "../domain/mentions";
 import type { useAdvisorChat } from "../hooks/use-advisor-chat";
 import { MENTION_META, MentionMenu } from "./mention-menu";
@@ -15,6 +16,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
   const { t } = useI18n();
   const { form, onSubmit, locale } = chat;
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const file = chat.attachment;
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   // the text the list was dismissed for; typing anything else brings it back
@@ -95,6 +98,45 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
         </div>
       )}
 
+      {(file || chat.attaching) && (
+        <div className="flex">
+          <span className="flex max-w-full items-center gap-1.5 rounded-full border bg-muted/50 py-1 pr-1 pl-2.5 text-xs">
+            {chat.attaching ? (
+              <>
+                <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                <span className="truncate">{t("advisor.attach.reading", { name: chat.attaching })}</span>
+              </>
+            ) : (
+              file && (
+                <>
+                  {file.image ? <ImageIcon className="size-3.5 shrink-0" /> : <FileText className="size-3.5 shrink-0" />}
+                  <span className="truncate font-medium">{file.name}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {t(`advisor.attach.${file.size.unit}`, { count: file.size.count.toLocaleString(locale === "id" ? "id-ID" : "en-US") })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="rounded-full"
+                    aria-label={t("advisor.attach.remove", { name: file.name })}
+                    disabled={chat.isTyping}
+                    onClick={chat.detach}
+                  >
+                    <X />
+                  </Button>
+                </>
+              )
+            )}
+          </span>
+        </div>
+      )}
+      {chat.attachError && (
+        <p role="alert" className="px-1 text-xs text-destructive">
+          {chat.attachError}
+        </p>
+      )}
+
       <div className="relative">
         {suggestions.length > 0 && (
           <MentionMenu kinds={suggestions} active={selected} locale={locale} onPick={pick} onHover={setActive} />
@@ -104,6 +146,31 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex items-end gap-2 rounded-2xl border bg-background p-2 shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
         >
+          <input
+            ref={fileRef}
+            type="file"
+            accept={ACCEPT}
+            hidden
+            data-testid="advisor-file"
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              // so picking the same file again still fires
+              e.target.value = "";
+              if (picked) chat.attach(picked);
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={t("advisor.attach.button")}
+            title={t("advisor.attach.button")}
+            disabled={chat.isTyping || !!chat.attaching}
+            onClick={() => fileRef.current?.click()}
+          >
+            <Paperclip />
+          </Button>
           <Controller
             name="message"
             control={form.control}
@@ -140,9 +207,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
 
       {/* what leaves the app with the next message */}
       <p className="px-1 text-xs text-muted-foreground">
-        {chat.mentions.length
+        {chat.mentions.length || file
           ? t("advisor.sending", {
-              list: chat.mentions.map((kind) => t(MENTION_META[kind].label)).join(", "),
+              list: [
+                ...chat.mentions.map((kind) => t(MENTION_META[kind].label)),
+                ...(file ? [t("advisor.attach.sending", { name: file.name })] : []),
+              ].join(", "),
             })
           : t("advisor.sendingNothing")}
       </p>
