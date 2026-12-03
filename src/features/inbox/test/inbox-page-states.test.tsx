@@ -55,7 +55,7 @@ describe("InboxPage: empty and error states", () => {
     renderAt("/inbox");
     await screen.findByText("Kopi");
     fakeSupabase.failTable("transactions", "tx down");
-    fireEvent.click(screen.getAllByRole("button", { name: /Setujui|Setuju/i })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Setujui$/ })[0]);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("tx down");
     fakeSupabase.failTable("transactions", null);

@@ -145,3 +145,37 @@ export async function approveInboxItem(
 export async function discardInboxItem(id: string): Promise<void> {
   await claimInboxItem(id, "DISCARDED");
 }
+
+/** Drafts per call to the `inbox-approve` function (its MAX_IDS). */
+const APPROVE_BATCH = 200;
+
+/**
+ * Approves many drafts on the server (`supabase/functions/inbox-approve`), a few requests per batch
+ * instead of several per draft. Drafts without a wallet go to `fallbackWalletId`.
+ * Returns how many were approved; drafts already handled elsewhere are skipped, not an error.
+ */
+export async function approveInboxItems(ids: string[], fallbackWalletId: string | null): Promise<number> {
+  let approved = 0;
+  for (let i = 0; i < ids.length; i += APPROVE_BATCH) {
+    const { data, error } = await supabase.functions.invoke("inbox-approve", {
+      body: { ids: ids.slice(i, i + APPROVE_BATCH), fallbackWalletId },
+    });
+    if (error) {
+      // A function that is not deployed yet answers 404.
+      const status = (error as { context?: Response }).context?.status;
+      throw new Error(status === 404 ? "inbox.errors.notDeployed" : "inbox.errors.bulkFailed");
+    }
+    approved += Number(data?.approved) || 0;
+  }
+  return approved;
+}
+
+/** Discards many drafts in one update; ones already handled are left alone. */
+export async function discardInboxItems(ids: string[]): Promise<void> {
+  const { error } = await supabase
+    .from("transaction_inbox")
+    .update({ status: "DISCARDED", discarded_at: new Date().toISOString() })
+    .in("id", ids)
+    .eq("status", "PENDING");
+  if (error) fail(error);
+}

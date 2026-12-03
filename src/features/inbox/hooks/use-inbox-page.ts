@@ -3,7 +3,13 @@ import { useWallets } from "@/features/wallets";
 import { useI18n } from "@/i18n";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { usePagination } from "@/hooks/use-pagination";
-import { useInbox, useApproveInboxItems, useDiscardInboxItems } from "../query/queries";
+import {
+  useInbox,
+  useApproveInboxItem,
+  useApproveInboxItems,
+  useDiscardInboxItem,
+  useDiscardInboxItems,
+} from "../query/queries";
 import type { InboxItem } from "../types";
 
 export function useInboxPage() {
@@ -27,43 +33,51 @@ export function useInboxPage() {
     }, key);
   };
   const { data: wallets = [] } = useWallets();
-  const approveMutation = useApproveInboxItems();
-  const discardMutation = useDiscardInboxItems();
+  const approveMutation = useApproveInboxItem();
+  const approveManyMutation = useApproveInboxItems();
+  const discardMutation = useDiscardInboxItem();
+  const discardManyMutation = useDiscardInboxItems();
   const [selected, setSelected] = useState<string[]>([]);
 
-  const approvalOf = (item: InboxItem) => ({
-    item,
-    walletId: (wallets.find((w) => w.id === item.wallet_id) || wallets[0])?.id ?? "",
-    category: item.category || "Lainnya",
-    type: item.type,
-  });
-  /** Ids still pending, in inbox order: a selection never outlives the drafts it points at. */
-  const pendingOf = (ids: string[]) => inboxItems.filter((i) => ids.includes(i.id));
-
   const handleApprove = async (id: string) => {
-    const items = pendingOf([id]);
-    if (items.length) await run(() => approveMutation.mutateAsync(items.map(approvalOf)), id);
+    const item = inboxItems.find((i) => i.id === id);
+    if (!item) return;
+    const wallet = wallets.find((w) => w.id === item.wallet_id) || wallets[0];
+    await run(() =>
+      approveMutation.mutateAsync({
+        item,
+        walletId: wallet ? wallet.id : "",
+        category: item.category || "Lainnya",
+        type: item.type,
+      }),
+      id
+    );
   };
 
+  /** Drafts on the server; ones without a known wallet go to the first wallet, as a single approve does. */
+  const approveMany = (items: InboxItem[]) =>
+    approveManyMutation.mutateAsync({ ids: items.map((i) => i.id), fallbackWalletId: wallets[0]?.id ?? null });
+
   const handleApproveAll = async () => {
-    await run(() => approveMutation.mutateAsync(inboxItems.map(approvalOf)), "all");
+    await run(() => approveMany(inboxItems), "all");
   };
 
   const handleDiscard = async (id: string) => {
-    await run(() => discardMutation.mutateAsync([id]), id);
+    await run(() => discardMutation.mutateAsync(id), id);
   };
 
-  const selectedItems = pendingOf(selected);
+  /** Still-pending drafts among the ticked ids: a selection never outlives the drafts it points at. */
+  const selectedItems = inboxItems.filter((i) => selected.includes(i.id));
   const toggleSelected = (ids: string[], on: boolean) =>
     setSelected((prev) => (on ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id))));
   const clearSelection = () => setSelected([]);
 
   const handleApproveSelected = async () => {
-    await run(() => approveMutation.mutateAsync(selectedItems.map(approvalOf)).finally(clearSelection), "selected");
+    await run(() => approveMany(selectedItems).finally(clearSelection), "selected");
   };
 
   const handleDiscardSelected = async () => {
-    await run(() => discardMutation.mutateAsync(selectedItems.map((i) => i.id)).finally(clearSelection), "selected");
+    await run(() => discardManyMutation.mutateAsync(selectedItems.map((i) => i.id)).finally(clearSelection), "selected");
   };
 
   const pagination = usePagination(inboxItems);

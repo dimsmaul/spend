@@ -4,6 +4,8 @@ export const en: TranslationDictionary = {
   inbox: {
     errors: {
       notPending: "This item was already handled or no longer exists.",
+      bulkFailed: "The drafts could not be approved. Those still in the list were not recorded; try again.",
+      notDeployed: "Bulk approve is not set up on the server yet (inbox-approve function).",
     },
     title: "Inbox",
     approve: "Approve",
@@ -58,6 +60,8 @@ export const id: TranslationDictionary = {
   inbox: {
     errors: {
       notPending: "Item ini sudah diproses atau sudah tidak ada.",
+      bulkFailed: "Draft gagal disetujui. Yang masih ada di daftar belum dicatat; coba lagi.",
+      notDeployed: "Setujui massal belum dipasang di server (fungsi inbox-approve).",
     },
     title: "Inbox",
     approve: "Setuju",

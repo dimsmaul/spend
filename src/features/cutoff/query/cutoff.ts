@@ -1,21 +1,15 @@
 import { supabase } from "@/lib/supabase";
 import { fail } from "@/lib/api/atomic";
 import type { CutoffConfig } from "../types";
-import { DEFAULT_CUTOFF } from "./cutoff-math";
+import { CUTOFF_KEY, toCutoff } from "./cutoff-math";
 
-const KEY = "cutoff";
+const KEY = CUTOFF_KEY;
 
 /** Stored setting, or plain calendar months when nothing is saved yet. */
 export async function fetchCutoff(): Promise<CutoffConfig> {
   const { data, error } = await supabase.from("app_settings").select("value").eq("key", KEY).maybeSingle();
   if (error) fail(error);
-  const v = data?.value as Partial<CutoffConfig> | undefined;
-  if (!v) return DEFAULT_CUTOFF;
-  return {
-    mode: v.mode === "LAST_WORKDAY" ? "LAST_WORKDAY" : "FIXED_DAY",
-    day: Number.isInteger(v.day) && v.day! >= 1 && v.day! <= 31 ? v.day! : 1,
-    starts: v.starts && typeof v.starts === "object" ? v.starts : {},
-  };
+  return toCutoff(data?.value);
 }
 
 export async function saveCutoff(config: CutoffConfig): Promise<CutoffConfig> {

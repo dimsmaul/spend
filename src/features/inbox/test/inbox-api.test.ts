@@ -1,6 +1,15 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, spyOn } from "bun:test";
+import { supabase } from "@/lib/supabase";
 import { fakeSupabase } from "@/test/fakeSupabase";
-import { fetchInbox, createInboxItem, approveInboxItem, discardInboxItem, importStatement } from "../query/inbox";
+import {
+  fetchInbox,
+  createInboxItem,
+  approveInboxItem,
+  approveInboxItems,
+  discardInboxItem,
+  discardInboxItems,
+  importStatement,
+} from "../query/inbox";
 
 const BCA = "11111111-1111-1111-1111-111111111111";
 const NOV = "2026-11";
@@ -93,5 +102,38 @@ describe("statement import", () => {
     // Drafts from elsewhere carry no direction and stay expenses.
     const receipt = await createInboxItem({ source: "RECEIPT", description: "Kopi", amount: 1 });
     expect(receipt.type).toBe("EXPENSE");
+  });
+});
+
+describe("bulk actions", () => {
+  // `supabase.functions` builds a new client on every read, so the spy goes on its prototype.
+  const invoke = () => spyOn(Object.getPrototypeOf(supabase.functions), "invoke");
+
+  it("approve sends the ids to the server in batches of 200 and adds up what was approved", async () => {
+    const spy = invoke().mockImplementation(async (_name: string, { body }: any) => ({ data: { approved: body.ids.length }, error: null }));
+    const ids = Array.from({ length: 450 }, (_, i) => `id-${i}`);
+    expect(await approveInboxItems(ids, BCA)).toBe(450);
+    expect(spy.mock.calls.map(([name, { body }]: any) => [name, body.ids.length, body.fallbackWalletId])).toEqual([
+      ["inbox-approve", 200, BCA], ["inbox-approve", 200, BCA], ["inbox-approve", 50, BCA],
+    ]);
+    spy.mockRestore();
+  });
+
+  it("approve says when the function is not deployed", async () => {
+    const spy = invoke().mockResolvedValue({ data: null, error: { context: new Response(null, { status: 404 }) } });
+    await expect(approveInboxItems(["a"], null)).rejects.toThrow("inbox.errors.notDeployed");
+    spy.mockResolvedValue({ data: null, error: { context: new Response(null, { status: 500 }) } });
+    await expect(approveInboxItems(["a"], null)).rejects.toThrow("inbox.errors.bulkFailed");
+    spy.mockRestore();
+  });
+
+  it("discard handles every pending draft in one update and leaves handled ones alone", async () => {
+    const a = await createInboxItem({ source: "MANUAL", description: "a", amount: 1 });
+    const b = await createInboxItem({ source: "MANUAL", description: "b", amount: 2 });
+    const c = await createInboxItem({ source: "MANUAL", description: "c", amount: 3 });
+    fakeSupabase.tables.transaction_inbox.find((row) => row.id === b.id)!.status = "APPROVED";
+    await discardInboxItems([a.id, b.id]);
+    const status = (id: string) => fakeSupabase.tables.transaction_inbox.find((row) => row.id === id)!.status;
+    expect([status(a.id), status(b.id), status(c.id)]).toEqual(["DISCARDED", "APPROVED", "PENDING"]);
   });
 });

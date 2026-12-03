@@ -32,37 +32,54 @@ export function useImportStatement() {
   });
 }
 
-export interface Approval {
-  item: InboxItem;
-  walletId: string;
-  category: string;
-  type?: TransactionType;
+export function useApproveInboxItem() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      item,
+      walletId,
+      category,
+      type,
+    }: {
+      item: InboxItem;
+      walletId: string;
+      category: string;
+      type?: TransactionType;
+    }) => inboxApi.approveInboxItem(item, walletId, category, type),
+    onSuccess: () => invalidateApproved(queryClient),
+  });
 }
 
-/** Approves one or many drafts in order; stops at the first failure. Caches refresh once, even after a partial run. */
+/** Many drafts at once, on the server. Caches refresh even after a failure: part of a batch may be in. */
 export function useApproveInboxItems() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (approvals: Approval[]) => {
-      for (const { item, walletId, category, type } of approvals) {
-        await inboxApi.approveInboxItem(item, walletId, category, type);
-      }
-    },
-    onSettled: () => {
-      for (const key of ["inbox", "transactions", "wallets", "budgets", "goals"]) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
+    mutationFn: ({ ids, fallbackWalletId }: { ids: string[]; fallbackWalletId: string | null }) =>
+      inboxApi.approveInboxItems(ids, fallbackWalletId),
+    onSettled: () => invalidateApproved(queryClient),
+  });
+}
+
+function invalidateApproved(queryClient: ReturnType<typeof useQueryClient>) {
+  for (const key of ["inbox", "transactions", "wallets", "budgets", "goals"]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
+
+export function useDiscardInboxItem() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: inboxApi.discardInboxItem,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
 }
 
-/** Discards one or many drafts in order; stops at the first failure. */
 export function useDiscardInboxItems() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (ids: string[]) => {
-      for (const id of ids) await inboxApi.discardInboxItem(id);
-    },
+    mutationFn: inboxApi.discardInboxItems,
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },

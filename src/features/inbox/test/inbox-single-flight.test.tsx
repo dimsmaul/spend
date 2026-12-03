@@ -102,26 +102,26 @@ describe("InboxPage: bulk actions on selected drafts", () => {
   const ok = (data: any) => ({ data, isLoading: false, isFetching: false, refetch: () => {} }) as any;
   const ITEMS = [ITEM, { ...ITEM, id: "i2", description: "Teh" }, { ...ITEM, id: "i3", description: "Roti" }];
 
-  it("approves only the ticked drafts, in order, then clears the selection", async () => {
+  it("approves only the ticked drafts in one server call, then clears the selection", async () => {
     spyOn(inboxQueries, "useInbox").mockReturnValue(ok(ITEMS));
-    const approveSpy = spyOn(inboxApi, "approveInboxItem").mockResolvedValue(undefined);
+    const approveSpy = spyOn(inboxApi, "approveInboxItems").mockResolvedValue(2);
     renderPage();
     fireEvent.click(screen.getByLabelText("Pilih Kopi"));
     fireEvent.click(screen.getByLabelText("Pilih Roti"));
     expect(screen.getByText("2 dipilih")).toBeTruthy();
     fireEvent.click(screen.getByText("Setujui (2)").closest("button")!);
-    await waitFor(() => expect(approveSpy).toHaveBeenCalledTimes(2));
-    expect(approveSpy.mock.calls.map((c) => c[0].id)).toEqual(["i1", "i3"]);
+    await waitFor(() => expect(approveSpy).toHaveBeenCalledTimes(1));
+    expect(approveSpy.mock.calls[0]).toEqual([["i1", "i3"], null]);
     await waitFor(() => expect(screen.queryByText("2 dipilih")).toBeNull());
   });
 
   it("the page checkbox selects every draft on the page for discarding", async () => {
     spyOn(inboxQueries, "useInbox").mockReturnValue(ok(ITEMS));
-    const discardSpy = spyOn(inboxApi, "discardInboxItem").mockResolvedValue(undefined);
+    const discardSpy = spyOn(inboxApi, "discardInboxItems").mockResolvedValue(undefined);
     renderPage();
     fireEvent.click(screen.getByLabelText("Pilih halaman ini"));
     fireEvent.click(screen.getByText("Buang (3)").closest("button")!);
-    await waitFor(() => expect(discardSpy).toHaveBeenCalledTimes(3));
-    expect(discardSpy.mock.calls.map((c) => c[0])).toEqual(["i1", "i2", "i3"]);
+    await waitFor(() => expect(discardSpy).toHaveBeenCalledTimes(1));
+    expect(discardSpy.mock.calls[0][0]).toEqual(["i1", "i2", "i3"]);
   });
 });
