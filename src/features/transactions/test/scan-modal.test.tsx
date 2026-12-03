@@ -789,12 +789,12 @@ describe("Receipt Scan Mode Selection & Card Layout (R1, R2, R3)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Scan Struk \(AI\)/i }));
 
-    // In smart mode without keys, alert is visible
-    expect(screen.getByText(/API Key AI belum terkonfigurasi/i)).toBeDefined();
+    // In smart mode without keys, the server reads the receipt: no alert, a server badge
+    expect(screen.getByText("AI Server")).toBeDefined();
 
-    // In fast mode, alert is suppressed and local badge is shown
+    // In fast mode, only the local badge is shown
     fireEvent.click(screen.getByTestId("tab-mode-fast"));
-    expect(screen.queryByText(/API Key AI belum terkonfigurasi/i)).toBeNull();
+    expect(screen.queryByText("AI Server")).toBeNull();
     expect(screen.getByText(/OCR Tesseract.js \(Lokal\) • Ekstraksi Instan Tanpa AI/i)).toBeDefined();
   });
 });

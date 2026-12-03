@@ -76,12 +76,16 @@ export function useScanPipeline({ setScanError, onResult }: Options) {
       populateScanResult(result);
     } catch (err: any) {
       if (activeScanIdRef.current !== scanId) return;
-      setScanError(err?.message || t("transactions.scanFailed"));
+      // The server path throws translation keys; the rest throw ready text.
+      const message: string | undefined = err?.message?.startsWith("transactions.serverErrors.")
+        ? t(err.message)
+        : err?.message;
+      setScanError(message || t("transactions.scanFailed"));
       setScanProgress({
         stage: "error",
         progress: 0,
         message: t("transactions.scanFailedProgress"),
-        error: err?.message,
+        error: message,
       });
     } finally {
       if (activeScanIdRef.current === scanId) {

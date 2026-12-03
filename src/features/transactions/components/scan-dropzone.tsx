@@ -1,6 +1,5 @@
 import React from "react";
-import { AlertCircle, Upload, Zap } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Upload, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/i18n/useI18n";
 import type { ProviderConfig, ScanMode } from "../receipt";
@@ -28,22 +27,16 @@ export const ScanDropzone: React.FC<ScanDropzoneProps> = ({ mode, providers, onP
       </div>
 
       {mode === "smart" ? (
-        providers.length === 0 ? (
-          <Alert className="mt-2 text-[11px] text-amber-600 bg-amber-500/10 p-2 border-amber-500/20">
-            <AlertCircle />
-            <AlertDescription className="text-amber-600">{t("transactions.apiKeyMissing")}</AlertDescription>
-          </Alert>
-        ) : (
-          <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
-            <Badge variant="outline" className="text-[10px]">
-              OCR Tesseract.js
-            </Badge>
-            <span>+</span>
-            <Badge variant="outline" className="text-[10px]">
-              {providers[0]?.name}
-            </Badge>
-          </div>
-        )
+        <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
+          <Badge variant="outline" className="text-[10px]">
+            OCR Tesseract.js
+          </Badge>
+          <span>+</span>
+          <Badge variant="outline" className="text-[10px]">
+            {/* Without a browser key, the server's saved key reads the receipt. */}
+            {providers[0]?.name ?? t("transactions.aiServer")}
+          </Badge>
+        </div>
       ) : (
         <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
           <Badge variant="secondary" className="text-[10px] bg-secondary/80">

@@ -4,7 +4,8 @@ import type {
   ScanProgress,
 } from "./types";
 import { performOCR } from "./ocr-service";
-import { parseReceiptWithLLM, parseReceiptHeuristic } from "./llm-parser";
+import { hasConfiguredLLMProvider, parseReceiptWithLLM, parseReceiptHeuristic } from "./llm-parser";
+import { parseReceiptWithServer, SERVER_PROVIDER } from "./server-parser";
 
 /**
  * Two-stage receipt parsing pipeline:
@@ -83,17 +84,32 @@ export async function processReceipt(
       message: "Tahap 2/2: Mengirim teks struk ke asisten AI...",
     });
 
-    const parsedReceipt = await parseReceiptWithLLM(rawText, {
-      preferredProvider: options?.provider,
-      allowLocalFallback: options?.allowLocalFallback,
-      onProviderAttempt: (providerName) => {
-        updateProgress({
-          stage: "llm",
-          progress: 80,
-          message: `Tahap 2/2: Menganalisis struk dengan ${providerName}...`,
-        });
-      },
-    });
+    const onProviderAttempt = (providerName: string) => {
+      updateProgress({
+        stage: "llm",
+        progress: 80,
+        message: `Tahap 2/2: Menganalisis struk dengan ${providerName}...`,
+      });
+    };
+
+    // A key in .env calls the provider from the browser; otherwise the server's saved key is used.
+    const parsedReceipt = hasConfiguredLLMProvider()
+      ? await parseReceiptWithLLM(rawText, {
+        preferredProvider: options?.provider,
+        allowLocalFallback: options?.allowLocalFallback,
+        onProviderAttempt,
+      })
+      : await (async () => {
+        onProviderAttempt(SERVER_PROVIDER);
+        try {
+          return await parseReceiptWithServer(rawText);
+        } catch (error) {
+          if (!options?.allowLocalFallback) throw error;
+          const heuristic = parseReceiptHeuristic(rawText);
+          heuristic.provider = `Fallback Lokal (${SERVER_PROVIDER})`;
+          return heuristic;
+        }
+      })();
 
     updateProgress({
       stage: "success",
