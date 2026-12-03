@@ -66,6 +66,8 @@ function world(
     if (url.host === "p.example") {
       const path = url.pathname;
       if (path === "/auth/v1/user") return Response.json(options.user ?? USER);
+      // The project's first account is USER, so membership is counted from its date.
+      if (path === "/auth/v1/admin/users") return Response.json({ users: [USER] });
       if (path.startsWith("/auth/v1/admin/users/")) return userExists ? Response.json(USER) : new Response("", { status: 404 });
       if (path.startsWith("/rest/v1/")) {
         const table = path.slice("/rest/v1/".length);

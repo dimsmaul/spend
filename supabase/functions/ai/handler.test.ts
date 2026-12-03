@@ -29,6 +29,8 @@ function world(
     const url = String(input);
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
     if (url.endsWith("/auth/v1/user")) return Response.json(options.user ?? USER);
+    // The project's first account is USER, so membership is counted from its date.
+    if (url.includes("/auth/v1/admin/users?")) return Response.json({ users: [USER] });
     if (url.includes("/rest/v1/bot_config")) {
       if (options.dbDown) return new Response("", { status: 500 });
       if (init.method === "POST") {

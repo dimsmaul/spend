@@ -9,9 +9,10 @@ wallets, transactions and other records that point at it.
 
 ## Who can manage members
 
-**Every member**, meaning a signed-in account with a confirmed email that either existed before
-`TRUSTED_BEFORE` (see `handler.ts`) or was created by an invitation. Accounts people register by
-themselves are refused.
+**Every member**, meaning a signed-in account with a confirmed email that either was created by an
+invitation or registered within a week of the project's first account (the admin; see
+`../_shared/member.ts`). Accounts people register by themselves after that week are refused, so
+turn off public sign-ups once everyone has an account.
 
 Nobody can remove their own account.
 

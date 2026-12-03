@@ -24,7 +24,7 @@ export function createHandler(deps: Deps) {
     if (request.method !== "POST") return fail(405, "method_not_allowed");
     const user = await signedInUser(request, deps);
     if (!user) return fail(401, "not_signed_in");
-    if (!isMember(user)) return fail(403, "not_allowed");
+    if (!(await isMember(deps, user))) return fail(403, "not_allowed");
     const input: any = await request.json().catch(() => null);
 
     try {
