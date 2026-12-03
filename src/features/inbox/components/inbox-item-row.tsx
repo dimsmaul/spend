@@ -1,6 +1,7 @@
 import React from "react";
-import { Check, Trash2, ArrowUpRight, Loader2 } from "lucide-react";
+import { Check, Trash2, ArrowDownLeft, ArrowUpRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useI18n } from "@/i18n";
 import type { InboxItem } from "../types";
 import { SourceBadge } from "./source-badge";
@@ -8,17 +9,31 @@ import { SourceBadge } from "./source-badge";
 interface InboxItemRowProps {
   item: InboxItem;
   busy?: boolean;
+  selected?: boolean;
+  onSelect?: (id: string, on: boolean) => void;
   onApprove: (id: string) => void;
   onDiscard: (id: string) => void;
 }
 
-export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, onApprove, onDiscard }) => {
+export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, selected = false, onSelect, onApprove, onDiscard }) => {
   const { t, formatCurrency } = useI18n();
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-3 last:border-0 last:pb-0 gap-3">
       <div className="flex items-center gap-3">
+        {onSelect && (
+          <Checkbox
+            checked={selected}
+            disabled={busy}
+            onCheckedChange={(checked) => onSelect(item.id, checked === true)}
+            aria-label={t("inbox.selectItem", { description: item.description })}
+          />
+        )}
         <div className="flex h-9 w-9 items-center justify-center rounded-md border bg-muted">
-          <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+          {item.type === "INCOME" ? (
+            <ArrowDownLeft className="h-4 w-4 text-foreground" />
+          ) : (
+            <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+          )}
         </div>
         <div>
           <div className="flex items-center gap-2">
@@ -38,7 +53,7 @@ export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, 
       <div className="flex items-center justify-between sm:justify-end gap-4">
         <div className="text-right">
           <span className="text-sm font-bold block">
-            {formatCurrency(item.amount)}
+            {item.type === "INCOME" ? "+" : ""}{formatCurrency(item.amount)}
           </span>
         </div>
         <div className="flex items-center gap-1.5">

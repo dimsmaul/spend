@@ -8,6 +8,8 @@ export const SourceBadge: React.FC<{ source: string }> = ({ source }) => {
     case "CSV_IMPORT":
     case "BANK_CSV":
       return <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t("inbox.badgeCsv")}</Badge>;
+    case "BANK_PDF":
+      return <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t("inbox.badgePdf")}</Badge>;
     case "RECEIPT_SCAN":
     case "RECEIPT":
       return <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t("inbox.badgeReceipt")}</Badge>;

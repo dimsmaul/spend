@@ -174,7 +174,12 @@ export function createFakeSupabase(): FakeSupabase {
       neq(col: string, val: any) { filters.push((r) => r[col] !== val); return q; },
       is(col: string, val: any) { filters.push((r) => (val === null ? r[col] == null : r[col] === val)); return q; },
       lte(col: string, val: any) { filters.push((r) => r[col] <= val); return q; },
-      in(col: string, vals: any[]) { filters.push((r) => vals.includes(r[col])); return q; },
+      in(col: string, vals: any[]) {
+        // "raw_data->>ref" reads a key of a JSON column, like PostgREST.
+        const [column, key] = col.split("->>");
+        filters.push((r) => vals.includes(key ? r[column]?.[key] : r[column]));
+        return q;
+      },
       contains(col: string, vals: any[]) {
         filters.push((r) => Array.isArray(r[col]) && vals.every((v) => r[col].includes(v)));
         return q;
