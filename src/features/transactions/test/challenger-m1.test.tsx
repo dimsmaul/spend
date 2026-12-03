@@ -137,20 +137,20 @@ describe("Adversarial Empirical Verification: Requirement R2 (Tabs Mode Switchin
     // In Base UI Tabs, the selected tab has aria-selected="true" and data-active=""
     expect(smartTab.getAttribute("aria-selected")).toBe("true");
     expect(fastTab.getAttribute("aria-selected")).toBe("false");
-    expect(screen.getByText(/API Key AI belum terkonfigurasi/i)).toBeDefined();
+    expect(screen.getByText("AI Server")).toBeDefined();
 
     // Toggle 1: Fast
     fireEvent.click(fastTab);
     expect(fastTab.getAttribute("aria-selected")).toBe("true");
     expect(smartTab.getAttribute("aria-selected")).toBe("false");
-    expect(screen.queryByText(/API Key AI belum terkonfigurasi/i)).toBeNull();
+    expect(screen.queryByText("AI Server")).toBeNull();
     expect(screen.getByText(/OCR Tesseract.js \(Lokal\) • Ekstraksi Instan Tanpa AI/i)).toBeDefined();
 
     // Toggle 2: Smart
     fireEvent.click(smartTab);
     expect(smartTab.getAttribute("aria-selected")).toBe("true");
     expect(fastTab.getAttribute("aria-selected")).toBe("false");
-    expect(screen.getByText(/API Key AI belum terkonfigurasi/i)).toBeDefined();
+    expect(screen.getByText("AI Server")).toBeDefined();
     expect(screen.queryByText(/OCR Tesseract.js \(Lokal\) • Ekstraksi Instan Tanpa AI/i)).toBeNull();
 
     // Toggle 3: Back to Fast
