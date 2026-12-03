@@ -2,7 +2,9 @@ import { supabase } from "@/lib/supabase";
 import { createTransaction } from "@/features/transactions/query/transactions";
 import { fail } from "@/lib/api/atomic";
 import type { TransactionType } from "@/types";
-import type { InboxItem } from "../types";
+import { INCOME_CATEGORIES } from "@/constants/categories";
+import type { BcaStatement } from "../import/bca-statement";
+import type { InboxItem, InboxSource } from "../types";
 
 const INBOX_SELECT = "*, wallets!transaction_inbox_wallet_id_fkey(name)";
 
@@ -10,6 +12,7 @@ function mapInboxItem(item: any): InboxItem {
   return {
     id: item.id,
     source: item.source,
+    type: item.raw_data?.type === "INCOME" ? "INCOME" : "EXPENSE",
     description: item.description,
     amount: Number(item.amount),
     date: item.date,
@@ -34,7 +37,7 @@ export async function fetchInbox(): Promise<InboxItem[]> {
 }
 
 export async function createInboxItem(item: {
-  source: "RECEIPT" | "BANK_CSV" | "RECURRING" | "MANUAL";
+  source: InboxSource;
   description: string;
   amount: number;
   date?: string;
@@ -60,6 +63,44 @@ export async function createInboxItem(item: {
     .single();
   if (error) fail(error);
   return mapInboxItem(data);
+}
+
+const OTHER_INCOME = INCOME_CATEGORIES.find((c) => c.id === "other")!.name;
+
+/**
+ * Puts a parsed statement in the inbox as drafts, in one insert. Rows imported before (in any
+ * status, approved or discarded too) are skipped, so the same statement can be picked twice.
+ */
+export async function importStatement(
+  statement: BcaStatement,
+  walletId: string
+): Promise<{ added: number; skipped: number }> {
+  const ref = (index: number) => `bca:${statement.accountLast4}:${statement.period}:${index}`;
+  const refs = statement.rows.map((row) => ref(row.index));
+  const { data: existing, error: readError } = await supabase
+    .from("transaction_inbox")
+    .select("raw_data")
+    .in("raw_data->>ref", refs);
+  if (readError) fail(readError);
+  const known = new Set((existing || []).map((row: any) => row.raw_data?.ref));
+
+  const fresh = statement.rows.filter((row) => !known.has(ref(row.index)));
+  if (fresh.length) {
+    const { error } = await supabase.from("transaction_inbox").insert(
+      fresh.map((row) => ({
+        source: "BANK_PDF",
+        description: row.description,
+        amount: row.amount,
+        date: row.date,
+        category: row.type === "INCOME" ? OTHER_INCOME : "Lainnya",
+        wallet_id: walletId,
+        status: "PENDING",
+        raw_data: { ref: ref(row.index), type: row.type, lines: row.lines },
+      }))
+    );
+    if (error) fail(error);
+  }
+  return { added: fresh.length, skipped: statement.rows.length - fresh.length };
 }
 
 /** Move a PENDING inbox row to `status`; throws when it is gone or already handled. */

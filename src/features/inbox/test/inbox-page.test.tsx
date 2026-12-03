@@ -42,8 +42,8 @@ afterEach(cleanup);
 describe("Enter-to-submit: Inbox CSV dialog", () => {
   it("submitting the form opens the file chooser", async () => {
     renderPage(<InboxPage />);
-    fireEvent.click(screen.getAllByText("Import CSV Bank")[0]);
-    const drop = await screen.findByText("Klik untuk Pilih File Mutasi (.CSV)");
+    fireEvent.click(screen.getAllByText("Import Mutasi Bank")[0]);
+    const drop = await screen.findByText("Klik untuk Pilih File Mutasi (.PDF / .CSV)");
     const form = drop.closest("form")!;
     expect(form).toBeTruthy();
     const fileInput = form.querySelector('input[type="file"]') as HTMLInputElement;

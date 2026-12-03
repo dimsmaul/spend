@@ -3,7 +3,8 @@ import { useWallets } from "@/features/wallets";
 import { useI18n } from "@/i18n";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { usePagination } from "@/hooks/use-pagination";
-import { useInbox, useApproveInboxItem, useDiscardInboxItem } from "../query/queries";
+import { useInbox, useApproveInboxItems, useDiscardInboxItems } from "../query/queries";
+import type { InboxItem } from "../types";
 
 export function useInboxPage() {
   const { t } = useI18n();
@@ -26,40 +27,43 @@ export function useInboxPage() {
     }, key);
   };
   const { data: wallets = [] } = useWallets();
-  const approveMutation = useApproveInboxItem();
-  const discardMutation = useDiscardInboxItem();
+  const approveMutation = useApproveInboxItems();
+  const discardMutation = useDiscardInboxItems();
+  const [selected, setSelected] = useState<string[]>([]);
+
+  const approvalOf = (item: InboxItem) => ({
+    item,
+    walletId: (wallets.find((w) => w.id === item.wallet_id) || wallets[0])?.id ?? "",
+    category: item.category || "Lainnya",
+    type: item.type,
+  });
+  /** Ids still pending, in inbox order: a selection never outlives the drafts it points at. */
+  const pendingOf = (ids: string[]) => inboxItems.filter((i) => ids.includes(i.id));
 
   const handleApprove = async (id: string) => {
-    const item = inboxItems.find((i) => i.id === id);
-    if (!item) return;
-    const wallet = wallets.find((w) => w.id === item.wallet_id) || wallets[0];
-    await run(() =>
-      approveMutation.mutateAsync({
-        item,
-        walletId: wallet ? wallet.id : "",
-        category: item.category || "Lainnya",
-        type: "EXPENSE",
-      }),
-      id
-    );
+    const items = pendingOf([id]);
+    if (items.length) await run(() => approveMutation.mutateAsync(items.map(approvalOf)), id);
   };
 
   const handleApproveAll = async () => {
-    await run(async () => {
-      for (const item of inboxItems) {
-        const wallet = wallets.find((w) => w.id === item.wallet_id) || wallets[0];
-        await approveMutation.mutateAsync({
-          item,
-          walletId: wallet ? wallet.id : "",
-          category: item.category || "Lainnya",
-          type: "EXPENSE",
-        });
-      }
-    }, "all");
+    await run(() => approveMutation.mutateAsync(inboxItems.map(approvalOf)), "all");
   };
 
   const handleDiscard = async (id: string) => {
-    await run(() => discardMutation.mutateAsync(id), id);
+    await run(() => discardMutation.mutateAsync([id]), id);
+  };
+
+  const selectedItems = pendingOf(selected);
+  const toggleSelected = (ids: string[], on: boolean) =>
+    setSelected((prev) => (on ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id))));
+  const clearSelection = () => setSelected([]);
+
+  const handleApproveSelected = async () => {
+    await run(() => approveMutation.mutateAsync(selectedItems.map(approvalOf)).finally(clearSelection), "selected");
+  };
+
+  const handleDiscardSelected = async () => {
+    await run(() => discardMutation.mutateAsync(selectedItems.map((i) => i.id)).finally(clearSelection), "selected");
   };
 
   const pagination = usePagination(inboxItems);
@@ -76,5 +80,10 @@ export function useInboxPage() {
     handleApprove,
     handleApproveAll,
     handleDiscard,
+    selectedIds: selectedItems.map((i) => i.id),
+    toggleSelected,
+    clearSelection,
+    handleApproveSelected,
+    handleDiscardSelected,
   };
 }

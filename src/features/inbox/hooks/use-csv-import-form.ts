@@ -4,22 +4,51 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { INDONESIAN_INSTITUTIONS } from "@/constants/banks";
 import { useI18n } from "@/i18n";
 import type { Wallet } from "@/types";
-import { useCreateInboxItem } from "../query/queries";
+import { parseBcaStatement } from "../import/bca-statement";
+import { readPdfText } from "../import/pdf-text";
+import { useCreateInboxItem, useImportStatement } from "../query/queries";
 import { csvImportSchema, type CsvImportValues } from "../validation/inbox-schemas";
 
 export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unknown>) => Promise<void>) {
   const { t } = useI18n();
   const createInboxMutation = useCreateInboxItem();
+  const importMutation = useImportStatement();
+  /** What the last PDF import did, or why it failed: shown in the dialog, which covers the page. */
+  const [pdfResult, setPdfResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const [isOpen, setOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<CsvImportValues>({
     resolver: zodResolver(csvImportSchema),
-    defaultValues: { bank: "bca" },
+    defaultValues: { bank: "bca", walletId: "" },
   });
 
-  const open = () => setOpen(true);
+  const open = () => {
+    const bank = form.getValues("bank");
+    form.setValue("walletId", wallets.find((w) => w.name.toLowerCase().includes(bank))?.id ?? "");
+    setPdfResult(null);
+    setOpen(true);
+  };
+
+  // BCA e-Statement PDF: read on the device, checked against its own balances, then imported as drafts.
+  const importPdf = async (file: File) => {
+    const { bank, walletId } = form.getValues();
+    setPdfResult(null);
+    if (bank !== "bca") return setPdfResult({ ok: false, message: t("inbox.pdfErrors.bcaOnly") });
+    // Never guess the wallet: a month of rows in the wrong one is hard to undo.
+    if (!walletId) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
+    await run(async () => {
+      try {
+        const statement = parseBcaStatement(await readPdfText(file));
+        const { added, skipped } = await importMutation.mutateAsync({ statement, walletId });
+        setPdfResult({ ok: true, message: t("inbox.pdfImported", { added, skipped }) });
+      } catch (err) {
+        const key = err instanceof Error && err.message.startsWith("inbox.") ? err.message : "common.somethingWrong";
+        setPdfResult({ ok: false, message: t(key) });
+      }
+    });
+  };
 
   // Enter / submit opens the file chooser
   const onSubmit = () => {
@@ -29,7 +58,12 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
   // CSV Import Parser for Indonesian Bank Statements
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ""; // picking the same file again still triggers a change
     if (!file) return;
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      void importPdf(file);
+      return;
+    }
     const selectedBank = form.getValues("bank");
 
     const reader = new FileReader();
@@ -39,7 +73,10 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
 
       const inst = INDONESIAN_INSTITUTIONS.find((i) => i.code === selectedBank);
       const bankName = inst?.name || "Bank";
-      const targetWallet = wallets.find((w) => w.name.toLowerCase().includes(selectedBank)) || wallets[0];
+      const targetWallet =
+        wallets.find((w) => w.id === form.getValues("walletId")) ||
+        wallets.find((w) => w.name.toLowerCase().includes(selectedBank)) ||
+        wallets[0];
 
       await run(async () => {
         for (let idx = 0; idx < Math.min(lines.length - 1, 5); idx++) {
@@ -74,6 +111,8 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
     open,
 fileInputRef,
     handleFileUpload,
-    isPending: createInboxMutation.isPending || form.formState.isSubmitting,
+    pdfResult,
+    wallets,
+    isPending: createInboxMutation.isPending || importMutation.isPending || form.formState.isSubmitting,
   };
 }

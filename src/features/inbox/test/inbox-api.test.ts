@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { fakeSupabase } from "@/test/fakeSupabase";
-import { fetchInbox, createInboxItem, approveInboxItem, discardInboxItem } from "../query/inbox";
+import { fetchInbox, createInboxItem, approveInboxItem, discardInboxItem, importStatement } from "../query/inbox";
 
 const BCA = "11111111-1111-1111-1111-111111111111";
 const NOV = "2026-11";
@@ -62,5 +62,36 @@ describe("inbox API: real DB only", () => {
     await discardInboxItem(item.id);
     expect(await fetchInbox()).toEqual([]);
     await expect(discardInboxItem(item.id)).rejects.toThrow("inbox.errors.notPending");
+  });
+});
+
+describe("statement import", () => {
+  const statement = {
+    accountLast4: "7890",
+    period: "2026-03",
+    rows: [
+      { index: 0, date: "2026-03-01", type: "INCOME" as const, amount: 2500000, description: "TRSF E-BANKING CR PT CONTOH", lines: [] },
+      { index: 1, date: "2026-03-01", type: "EXPENSE" as const, amount: 35500, description: "TRANSAKSI DEBIT WARUNG", lines: [] },
+    ],
+  };
+
+  it("adds drafts with their direction, skips them on a second import, and approves income as income", async () => {
+    expect(await importStatement(statement, BCA)).toEqual({ added: 2, skipped: 0 });
+    const drafts = await fetchInbox();
+    expect(drafts.map((d) => [d.source, d.type, d.amount, d.date])).toEqual([
+      ["BANK_PDF", "INCOME", 2500000, "2026-03-01"],
+      ["BANK_PDF", "EXPENSE", 35500, "2026-03-01"],
+    ]);
+
+    // Approved rows still count as imported: the same file adds nothing.
+    const income = drafts.find((d) => d.type === "INCOME")!;
+    const walletBefore = Number(fakeSupabase.tables.wallets.find((w) => w.id === BCA)!.balance);
+    await approveInboxItem(income, BCA, income.category, income.type);
+    expect(Number(fakeSupabase.tables.wallets.find((w) => w.id === BCA)!.balance)).toBe(walletBefore + 2500000);
+    expect(await importStatement(statement, BCA)).toEqual({ added: 0, skipped: 2 });
+
+    // Drafts from elsewhere carry no direction and stay expenses.
+    const receipt = await createInboxItem({ source: "RECEIPT", description: "Kopi", amount: 1 });
+    expect(receipt.type).toBe("EXPENSE");
   });
 });
