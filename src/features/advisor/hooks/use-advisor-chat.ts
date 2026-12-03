@@ -6,18 +6,29 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useI18n } from "@/i18n";
 import { addMonths, DEFAULT_CUTOFF, periodEnd, periodOf, periodStart, todayLocal } from "@/features/cutoff/query/cutoff-math";
 import { useCutoff } from "@/features/cutoff/query/queries";
-import { buildContext, MAX_CONTEXT } from "../domain/context";
+import { buildContext, MAX_CONTEXT, type Period, type RefMap } from "../domain/context";
 import { findMentions, PERIOD_KINDS } from "../domain/mentions";
-import { splitReply, type ImportRow, type Proposal } from "../domain/actions";
+import { splitReply, waitsForConfirm, type Change, type ImportRow, type Proposal, type SplitReply } from "../domain/actions";
+import { receipt } from "../domain/receipt";
 import { importTransactions, moveTransactions, PartialApplyError } from "../query/apply-proposal";
+import { ChangeError, runChanges } from "../query/apply-changes";
+import { fetchCategories } from "@/features/categories/query/categories";
 import type { Transaction } from "@/types";
 import { askAdvisor, loadContextData } from "../query/ask-advisor";
 import { createSession } from "../query/advisor";
 import { messagesQuery, useAdvisorMessages, useSendAdvisorMessage, type SessionChoice } from "../query/queries";
 import { messageSchema, type MessageValues } from "../validation/message-schemas";
 
+/** An answer that was saved, with what its refs point at. */
+interface Answered {
+  split: SplitReply;
+  sessionId?: string;
+  refs: RefMap;
+  period: Period;
+}
+
 export function useAdvisorChat() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatCurrency } = useI18n();
   const client = useQueryClient();
   const [choice, setChoice] = useState<SessionChoice>(undefined);
   const { data: messages = [], isError: loadError } = useAdvisorMessages(choice);
@@ -30,7 +41,14 @@ export function useAdvisorChat() {
   const run = useSingleFlight();
   const [sendError, setSendError] = useState<string | null>(null);
   // The change proposed by the last answer. Only kept here: a reload never offers it again.
-  const [offer, setOffer] = useState<{ proposal: Proposal | null; error: string | null; sessionId?: string } | null>(null);
+  const [offer, setOffer] = useState<{
+    proposal: Proposal | null;
+    error: string | null;
+    sessionId?: string;
+    /** What the refs in the answer point at, from the data sent with the question. */
+    refs?: RefMap;
+    period?: Period;
+  } | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
 
@@ -58,9 +76,11 @@ export function useAdvisorChat() {
     setOffer(null);
     setApplyError(null);
     setPending({ text: question, after: messages.length });
+    let answered: Answered | null = null;
     try {
       const kinds = findMentions(question);
-      const context = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal());
+      const refs: RefMap = new Map();
+      const context = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs);
       if (context.length > MAX_CONTEXT) throw new Error("advisor.errors.context_too_long");
       const reply = await askAdvisor({
         message: question,
@@ -74,7 +94,7 @@ export function useAdvisorChat() {
       const split = splitReply(reply);
       await sendMessageMutation.mutateAsync({ role: "user", text: question, sessionId });
       await sendMessageMutation.mutateAsync({ role: "model", text: split.text || t("advisor.action.proposed"), sessionId });
-      if (split.proposal || split.error) setOffer({ proposal: split.proposal, error: split.error, sessionId });
+      answered = { split, sessionId, refs, period };
       if (choice === null) {
         // Loaded before switching to it, so the chat does not blink empty.
         await client.fetchQuery(messagesQuery(sessionId));
@@ -88,6 +108,71 @@ export function useAdvisorChat() {
     } finally {
       setPending(null);
     }
+    // Outside the try above: the question is saved by now, so a failed change must not put it back
+    // in the box, where sending it again would make the changes twice.
+    if (answered) await handleProposal(answered);
+  };
+
+  /** Why a change failed, in the user's words. */
+  const reasonOf = (reason: unknown) =>
+    reason instanceof ChangeError
+      ? t(reason.message, reason.params)
+      : reason instanceof Error && reason.message
+        ? t(reason.message)
+        : t("advisor.action.failed");
+
+  /**
+   * Runs changes in order and saves a receipt in the chat. Returns how many were made; the receipt
+   * names the one that failed and why.
+   */
+  const runAndNote = async (changes: Change[], refs: RefMap, period: Period, sessionId?: string) => {
+    setApplying(true);
+    let done = changes.length;
+    let note: string;
+    try {
+      await runChanges(changes, refs, period);
+      note = receipt(changes, done, refs, { t, money: formatCurrency });
+    } catch (err) {
+      done = err instanceof PartialApplyError ? err.done : 0;
+      note = receipt(changes, done, refs, { t, money: formatCurrency }, reasonOf(err instanceof PartialApplyError ? err.reason : err));
+    } finally {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "categories"]) {
+        client.invalidateQueries({ queryKey: [key] });
+      }
+      setApplying(false);
+    }
+    // Budgets only count categories that exist, so a new name is pointed out.
+    const used = changes
+      .slice(0, done)
+      .map((change) => (change.kind === "transaction" && change.op !== "delete" ? ("fields" in change ? change.fields.category : change.category) : undefined))
+      .filter((name): name is string => !!name);
+    if (used.length) {
+      const known = new Set((await fetchCategories().catch(() => [])).map((c) => c.name));
+      const unknown = [...new Set(used)].filter((name) => !known.has(name));
+      if (unknown.length && known.size) note += `\n${t("advisor.action.unknownCategories", { list: unknown.join(", ") })}`;
+    }
+    await sendMessageMutation.mutateAsync({ role: "model", text: note, sessionId }).catch(() => {
+      // Shown where it is always visible: no card may be open.
+      setSendError(note);
+    });
+    return done;
+  };
+
+  /** Creates and edits run now; deletes, imports and moves wait on a card. */
+  const handleProposal = async ({ split, sessionId, refs, period: asked }: Answered) => {
+    const { proposal, error } = split;
+    if (proposal?.kind !== "changes") {
+      if (proposal || error) setOffer({ proposal, error, sessionId });
+      return;
+    }
+    const now = proposal.changes.filter((change) => !waitsForConfirm(change));
+    const later = proposal.changes.filter(waitsForConfirm);
+    if (now.length) {
+      const done = await runAndNote(now, refs, asked, sessionId);
+      // When something failed, what was asked after it is not offered either: the user can ask again.
+      if (done < now.length) return;
+    }
+    if (later.length) setOffer({ proposal: { kind: "changes", changes: later }, error: null, sessionId, refs, period: asked });
   };
 
   const guardedSend = (text: string) => run(() => send(text));
@@ -106,9 +191,16 @@ export function useAdvisorChat() {
   const apply = async (
     resolved:
       | { kind: "import"; walletId: string; walletName: string; rows: ImportRow[] }
-      | { kind: "move"; toWalletId: string; from: string; to: string; transactions: Transaction[] },
+      | { kind: "move"; toWalletId: string; from: string; to: string; transactions: Transaction[] }
+      | { kind: "changes"; changes: Change[] },
   ) => {
     if (!offer?.proposal) return;
+    if (resolved.kind === "changes") {
+      const done = await runAndNote(resolved.changes, offer.refs ?? new Map(), offer.period ?? period, offer.sessionId);
+      // What was done is gone from the card, so trying again does not repeat it.
+      setOffer(done < resolved.changes.length ? { ...offer, proposal: { kind: "changes", changes: resolved.changes.slice(done) } } : null);
+      return;
+    }
     setApplying(true);
     setApplyError(null);
     try {

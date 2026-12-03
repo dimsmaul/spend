@@ -8,10 +8,13 @@ import type { ImportRow } from "../domain/actions";
 export class PartialApplyError extends Error {
   done: number;
   total: number;
-  constructor(done: number, total: number, cause: unknown) {
-    super(cause instanceof Error ? cause.message : "advisor.action.failed");
+  /** Why the next item failed. */
+  reason: unknown;
+  constructor(done: number, total: number, reason: unknown) {
+    super(reason instanceof Error ? reason.message : "advisor.action.failed");
     this.done = done;
     this.total = total;
+    this.reason = reason;
   }
 }
 

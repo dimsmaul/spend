@@ -33,7 +33,8 @@ export async function askAdvisor(input: {
   context: string;
   history: { role: "user" | "model"; text: string }[];
 }): Promise<string> {
-  const { data, error } = await supabase.functions.invoke("advisor", { body: input });
+  // `actions` tells the server this app can show and run the advisor's changes.
+  const { data, error } = await supabase.functions.invoke("advisor", { body: { ...input, actions: true } });
   if (error) {
     // For an HTTP error, `context` is the response.
     const answer = await (error as { context?: Response }).context?.json?.().catch(() => null);

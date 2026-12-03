@@ -97,11 +97,37 @@ describe("what is sent", () => {
 
   it("keeps only the latest history", async () => {
     const test = setup();
-    const history = Array.from({ length: 30 }, (_, i) => ({ role: "user", text: String(i) }));
+    const history = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "model" : "user", text: String(i) }));
     await test.ask({ message: "q", history });
     const sent = JSON.parse(test.providerCalls()[0].init.body);
     expect(sent.messages).toHaveLength(LIMITS.history + 2);
     expect(sent.messages[1].content).toBe("20");
+  });
+
+  it("joins neighbouring turns of the same side, such as an answer and its change receipt", async () => {
+    const test = setup();
+    const history = [
+      { role: "user", text: "add lunch" },
+      { role: "model", text: "Adding it." },
+      { role: "model", text: "✓ New transaction" },
+    ];
+    await test.ask({ message: "q", history, actions: true });
+    const sent = JSON.parse(test.providerCalls()[0].init.body);
+    expect(sent.messages.map((m: any) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(sent.messages[2].content).toBe("Adding it.\n\n✓ New transaction");
+  });
+
+  it("explains changes only to an app that says it can show them", async () => {
+    const system = async (body: Record<string, unknown>) => {
+      const test = setup();
+      await test.ask(body);
+      return JSON.parse(test.providerCalls()[0].init.body).messages[0].content as string;
+    };
+    expect(await system({ message: "q" })).not.toContain("<changes>");
+    expect(await system({ message: "q" })).toContain("you cannot change any data");
+    expect(await system({ message: "q", actions: "yes" })).not.toContain("<changes>");
+    expect(await system({ message: "q", actions: true })).toContain("<changes>");
+    expect(await system({ message: "q", actions: true })).not.toContain("you cannot change any data");
   });
 });
 

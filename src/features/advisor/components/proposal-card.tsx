@@ -7,6 +7,7 @@ import { useTransactions } from "@/features/transactions/query/queries";
 import { useWallets } from "@/features/wallets/query/queries";
 import { useCategories } from "@/features/categories/query/queries";
 import { balanceImpact, resolveWallet } from "../domain/actions";
+import { describeChange, recordLabel } from "../domain/receipt";
 import { movableTransactions } from "../query/apply-proposal";
 import type { useAdvisorChat } from "../hooks/use-advisor-chat";
 
@@ -61,6 +62,23 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
 
   const list = wallets.data ?? [];
   const missing = (name: string) => problem("advisor.action.unknownWallet", { name });
+
+  if (proposal.kind === "changes") {
+    const refs = chat.offer.refs ?? new Map();
+    const words = { t, money: formatCurrency };
+    return shell(
+      <>
+        <p>{t("advisor.action.deleteSummary", { count: proposal.changes.length })}</p>
+        <ul className="flex flex-col gap-1">
+          {proposal.changes.map((change, i) => (
+            <li key={i}>{change.op === "delete" ? recordLabel(change, refs, words) : describeChange(change, refs, words)}</li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">{t("advisor.action.deleteNote")}</p>
+      </>,
+      () => chat.confirmOffer({ kind: "changes", changes: proposal.changes }),
+    );
+  }
 
   if (proposal.kind === "import") {
     const wallet = resolveWallet(proposal.wallet, list);

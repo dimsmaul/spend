@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { resolveWallet, splitReply } from "../domain/actions";
+import { resolveWallet, splitReply, waitsForConfirm } from "../domain/actions";
 import type { Wallet } from "@/types";
 
 const wallet = (id: string, name: string) => ({ id, name, type: "BANK", balance: 0, currency: "IDR" }) as Wallet;
@@ -59,5 +59,74 @@ describe("advisor proposals", () => {
     expect(resolveWallet(" bca ", list)?.id).toBe("1");
     expect(resolveWallet("Cash", list)).toBeNull();
     expect(resolveWallet("Mandiri", list)).toBeNull();
+  });
+});
+
+describe("advisor changes", () => {
+  const block = (...lines: string[]) => `Done soon.\n<changes>\n${lines.join("\n")}\n</changes>`;
+
+  it("reads adds, edits and deletes, and keeps | and = inside text", () => {
+    const out = splitReply(
+      block(
+        `{"op":"add","kind":"transaction","date":"2026-12-01","type":"EXPENSE","amount":5000,"category":"Food","description":"a | b = c","wallet":"BCA"}`,
+        `{"op":"add","kind":"wallet","name":"Jago","type":"BANK","balance":0}`,
+        `{"op":"add","kind":"budget","name":"Eat","limit":100000,"categories":["Food"]}`,
+        `{"op":"edit","ref":"t1a2b3","amount":7000}`,
+        `{"op":"delete","ref":"w9z8y7"}`,
+      ),
+    );
+    expect(out.error).toBeNull();
+    expect(out.text).toBe("Done soon.");
+    const changes = out.proposal?.kind === "changes" ? out.proposal.changes : [];
+    expect(changes.map((c) => `${c.op}:${c.kind}`)).toEqual([
+      "add:transaction",
+      "add:wallet",
+      "add:budget",
+      "edit:transaction",
+      "delete:wallet",
+    ]);
+    expect((changes[0] as any).description).toBe("a | b = c");
+    expect((changes[3] as any).fields).toEqual({ amount: 7000 });
+  });
+
+  it("refuses the whole block when one line is wrong", () => {
+    for (const bad of [
+      `{"op":"edit","ref":"t1a2b3","amount":-5}`, // negative amount
+      `{"op":"edit","ref":"t1a2b3","colour":"red"}`, // unknown field
+      `{"op":"edit","ref":"t1a2b3"}`, // nothing to change
+      `{"op":"delete","ref":"-"}`, // a transfer has no ref
+      `{"op":"delete","ref":"x1a2b3"}`, // unknown kind
+      `{"op":"add","kind":"wallet","name":"Jago","type":"GOLD","balance":0}`,
+      `{"op":"add","kind":"budget","name":"Eat","limit":1,"categories":[]}`,
+      `not json`,
+    ]) {
+      const out = splitReply(block(`{"op":"delete","ref":"b1a2b3"}`, bad));
+      expect(out.proposal).toBeNull();
+      expect(out.error).toBe("advisor.action.invalid");
+    }
+  });
+
+  it("refuses a cut-off block", () => {
+    expect(splitReply(`Ok.\n<changes>\n{"op":"delete","ref":"b1a2b3"}`)).toEqual({
+      text: "Ok.",
+      proposal: null,
+      error: "advisor.action.truncated",
+    });
+  });
+
+  it("only deletes wait for Confirm", () => {
+    expect(waitsForConfirm({ op: "delete", kind: "budget", ref: "b1a2b3" })).toBe(true);
+    expect(waitsForConfirm({ op: "edit", kind: "budget", ref: "b1a2b3", fields: { limit: 1 } })).toBe(false);
+  });
+});
+
+describe("advisor changes: kind on edit lines", () => {
+  it("accepts a kind that matches the ref and refuses one that does not", () => {
+    const block = (line: string) => `<changes>\n${line}\n</changes>`;
+    expect(splitReply(block(`{"op":"edit","kind":"budget","ref":"b1a2b3","limit":5}`)).proposal).toEqual({
+      kind: "changes",
+      changes: [{ op: "edit", kind: "budget", ref: "b1a2b3", fields: { limit: 5 } }],
+    });
+    expect(splitReply(block(`{"op":"delete","kind":"wallet","ref":"b1a2b3"}`)).error).toBe("advisor.action.invalid");
   });
 });
