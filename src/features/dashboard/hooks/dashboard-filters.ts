@@ -1,0 +1,138 @@
+import type { Transaction, TransactionType } from "@/types";
+import { addMonths, periodEnd, periodOf, periodStart, type CutoffConfig } from "@/features/cutoff";
+
+export const RANGE_PRESETS = ["period", "lastPeriod", "7d", "30d", "90d", "year", "all", "custom"] as const;
+export type RangePreset = (typeof RANGE_PRESETS)[number];
+export const TYPE_FILTERS = ["ALL", "EXPENSE", "INCOME", "TRANSFER"] as const;
+export type TypeFilter = "ALL" | TransactionType;
+
+export interface DashboardFilters {
+  range: RangePreset;
+  /** Custom range only, YYYY-MM-DD; empty = open-ended. */
+  from: string;
+  to: string;
+  wallets: string[];
+  categories: string[];
+  type: TypeFilter;
+  q: string;
+  min: number | null;
+  max: number | null;
+}
+
+/** Dates are inclusive YYYY-MM-DD; null = open-ended. `period` is set for the budget-period presets. */
+export interface DateRange {
+  from: string | null;
+  to: string | null;
+  period?: string;
+}
+
+export const DEFAULT_FILTERS: DashboardFilters = {
+  range: "period",
+  from: "",
+  to: "",
+  wallets: [],
+  categories: [],
+  type: "ALL",
+  q: "",
+  min: null,
+  max: null,
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const daysBefore = (today: string, n: number) => {
+  const [y, m, d] = today.split("-").map(Number);
+  return iso(new Date(y, m - 1, d - n));
+};
+const amount = (value: string | null) => (value && Number.isFinite(Number(value)) ? Number(value) : null);
+
+/** Filters from the URL, so a reload or a shared link keeps them. Unknown values fall back to the defaults. */
+export function readFilters(params: URLSearchParams): DashboardFilters {
+  const range = params.get("range") as RangePreset;
+  const type = params.get("type") as TypeFilter;
+  return {
+    range: RANGE_PRESETS.includes(range) ? range : DEFAULT_FILTERS.range,
+    from: params.get("from") ?? "",
+    to: params.get("to") ?? "",
+    wallets: params.getAll("wallet"),
+    categories: params.getAll("category"),
+    type: TYPE_FILTERS.includes(type) ? type : DEFAULT_FILTERS.type,
+    q: params.get("q") ?? "",
+    min: amount(params.get("min")),
+    max: amount(params.get("max")),
+  };
+}
+
+/** The URL query for the filters; defaults are left out. */
+export function writeFilters(f: DashboardFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (f.range !== DEFAULT_FILTERS.range) params.set("range", f.range);
+  if (f.range === "custom") {
+    if (f.from) params.set("from", f.from);
+    if (f.to) params.set("to", f.to);
+  }
+  f.wallets.forEach((id) => params.append("wallet", id));
+  f.categories.forEach((name) => params.append("category", name));
+  if (f.type !== "ALL") params.set("type", f.type);
+  if (f.q) params.set("q", f.q);
+  if (f.min !== null) params.set("min", String(f.min));
+  if (f.max !== null) params.set("max", String(f.max));
+  return params;
+}
+
+/** How many filters differ from the defaults (the range counts once). */
+export function activeFilterCount(f: DashboardFilters): number {
+  return [
+    f.range !== DEFAULT_FILTERS.range,
+    f.wallets.length > 0,
+    f.categories.length > 0,
+    f.type !== "ALL",
+    f.q.trim() !== "",
+    f.min !== null || f.max !== null,
+  ].filter(Boolean).length;
+}
+
+/** The dates a preset covers. Budget periods follow the cut-off setting. */
+export function resolveRange(f: DashboardFilters, cutoff: CutoffConfig, today: string): DateRange {
+  const current = periodOf(today, cutoff);
+  switch (f.range) {
+    case "period":
+    case "lastPeriod": {
+      const period = f.range === "period" ? current : addMonths(current, -1);
+      return { from: periodStart(period, cutoff), to: periodEnd(period, cutoff), period };
+    }
+    case "7d":
+      return { from: daysBefore(today, 6), to: today };
+    case "30d":
+      return { from: daysBefore(today, 29), to: today };
+    case "90d":
+      return { from: daysBefore(today, 89), to: today };
+    case "year":
+      return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };
+    case "all":
+      return { from: null, to: null };
+    case "custom": {
+      // A range typed backwards still means the days between the two dates.
+      const [from, to] = f.from && f.to && f.from > f.to ? [f.to, f.from] : [f.from, f.to];
+      return { from: from || null, to: to || null };
+    }
+  }
+}
+
+export function filterTransactions(transactions: Transaction[], f: DashboardFilters, range: DateRange): Transaction[] {
+  const q = f.q.trim().toLowerCase();
+  return transactions.filter((tx) => {
+    const day = tx.date.slice(0, 10);
+    if (range.from && day < range.from) return false;
+    if (range.to && day > range.to) return false;
+    if (f.wallets.length && !f.wallets.includes(tx.wallet_id)) return false;
+    if (f.categories.length && !f.categories.includes(tx.category)) return false;
+    if (f.type !== "ALL" && tx.type !== f.type) return false;
+    if (f.min !== null && tx.amount < f.min) return false;
+    if (f.max !== null && tx.amount > f.max) return false;
+    if (q && ![tx.description, tx.category, tx.wallet_name ?? ""].some((s) => s?.toLowerCase().includes(q))) {
+      return false;
+    }
+    return true;
+  });
+}

@@ -1,20 +1,16 @@
-import React, { useState } from "react";
+import React from "react";
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
-import type { Transaction } from "@/types";
-import { dailyCashFlow } from "../hooks/daily-cash-flow";
+import type { CashFlowSeries } from "../hooks/daily-cash-flow";
 
-const RANGES = ["90", "30", "7"];
 const SERIES = ["income", "expense"] as const;
 
-/** The dashboard-01 area chart, fed with the real daily cash flow. */
-export const CashFlowChart: React.FC<{ transactions: Transaction[] }> = ({ transactions }) => {
+/** The dashboard-01 area chart, fed with the filtered cash flow per day (or per month for long ranges). */
+export const CashFlowChart: React.FC<{ series: CashFlowSeries; rangeLabel: string }> = ({ series, rangeLabel }) => {
   const { t, locale, formatCurrency } = useI18n();
-  const [range, setRange] = useState("30");
-  const data = dailyCashFlow(transactions, Number(range));
+  const monthly = series.bucket === "month";
 
   const config = {
     income: { label: t("common.income"), color: "var(--primary)" },
@@ -22,35 +18,20 @@ export const CashFlowChart: React.FC<{ transactions: Transaction[] }> = ({ trans
   } satisfies ChartConfig;
 
   const shortDay = (value: unknown) =>
-    new Date(`${value}T00:00:00`).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", {
-      month: "short",
-      day: "numeric",
-    });
+    new Date(`${value}${monthly ? "-01" : ""}T00:00:00`).toLocaleDateString(
+      locale === "id" ? "id-ID" : "en-US",
+      monthly ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" },
+    );
 
   return (
     <Card className="@container/card">
       <CardHeader>
         <CardTitle>{t("dashboard.chartTitle")}</CardTitle>
-        <CardDescription>{t("dashboard.chartDesc", { days: range })}</CardDescription>
-        <CardAction>
-          <ToggleGroup
-            multiple={false}
-            value={[range]}
-            onValueChange={(value) => value[0] && setRange(String(value[0]))}
-            variant="outline"
-            spacing={0}
-          >
-            {RANGES.map((days) => (
-              <ToggleGroupItem key={days} value={days} className="px-3">
-                {t("dashboard.chartRange", { days })}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </CardAction>
+        <CardDescription>{t(monthly ? "dashboard.chartMonthly" : "dashboard.chartDaily", { range: rangeLabel })}</CardDescription>
       </CardHeader>
       <CardContent className="px-2 sm:px-6">
         <ChartContainer config={config} className="aspect-auto h-[250px] w-full">
-          <AreaChart data={data}>
+          <AreaChart data={series.points}>
             <defs>
               {SERIES.map((key) => (
                 <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">

@@ -10,9 +10,11 @@ import { SignedAmount } from "@/components/signed-amount";
 
 interface RecentTransactionsCardProps {
   transactions: Transaction[];
+  /** Shown when the list is empty. */
+  emptyText: string;
 }
 
-export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ transactions }) => {
+export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ transactions, emptyText }) => {
   const { t } = useI18n();
   return (
     <Card>
@@ -29,7 +31,7 @@ export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ 
       </CardHeader>
       <CardContent className="divide-y divide-border">
         {transactions.length === 0 ? (
-          <div className="py-6 text-center text-muted-foreground text-sm">{t("dashboard.empty")}</div>
+          <div className="py-6 text-center text-muted-foreground text-sm">{emptyText}</div>
         ) : (
           transactions.map((tx) => (
             <div key={tx.id} className="flex items-center justify-between py-3 gap-3">
