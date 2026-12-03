@@ -206,6 +206,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({ chat }) => {
                 }}
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 onKeyDown={onKeyDown}
+                onPaste={(e) => {
+                  // A pasted screenshot is attached like a picked photo. Copying from Excel also puts a
+                  // picture of the cells on the clipboard, so when there is text, the text is pasted.
+                  const image = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+                  if (!image || e.clipboardData.getData("text/plain") || chat.isTyping || chat.attaching) return;
+                  e.preventDefault();
+                  chat.attach(image);
+                }}
                 rows={1}
                 maxLength={20000}
                 placeholder={t("advisor.placeholder")}

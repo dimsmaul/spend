@@ -196,6 +196,27 @@ describe("sending an attached file", () => {
     expect(askSpy.mock.calls[1][0].images).toBeUndefined();
   });
 
+  test("a pasted screenshot is attached; a paste with text stays text", async () => {
+    renderPage();
+    const read = spyOn(attachmentMod, "readAttachment").mockImplementation(async (file) => ({
+      name: file.name,
+      image: "data:image/jpeg;base64,/9j/4AAQ",
+      size: { unit: "photo", count: 1 },
+    }));
+    const paste = (files: File[], text: string) =>
+      act(async () => {
+        fireEvent.paste(box(), { clipboardData: { files, getData: () => text } });
+      });
+
+    // copied cells from Excel: text and a picture of them
+    await paste([new File(["x"], "cells.png", { type: "image/png" })], "2026-11-02\t150000");
+    expect(read).not.toHaveBeenCalled();
+
+    await paste([new File(["x"], "image.png", { type: "image/png" })], "");
+    await waitFor(() => expect(chip("image.png")).not.toBeNull());
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   test("a saved question shows its file by name after a reload", async () => {
     localStorage.setItem(LOCALE_STORAGE_KEY, "en");
     spyOn(cutoffQueries, "useCutoff").mockReturnValue({ data: undefined, isLoading: false } as any);
