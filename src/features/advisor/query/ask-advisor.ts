@@ -25,15 +25,30 @@ export async function loadContextData(kinds: MentionKind[], period: Period): Pro
 }
 
 /** Server error codes that have their own wording. */
-const KNOWN = ["not_signed_in", "not_allowed", "not_configured", "message_too_long", "context_too_long", "no_credit", "rate_limited"];
+const KNOWN = [
+  "not_signed_in",
+  "not_allowed",
+  "not_configured",
+  "message_too_long",
+  "context_too_long",
+  "no_credit",
+  "rate_limited",
+  "too_many_images",
+  "image_too_large",
+  "bad_image",
+  "images_unsupported",
+];
 
 /** A failure is thrown as an `advisor.errors.<code>` translation key. */
 export async function askAdvisor(input: {
   message: string;
   context: string;
   history: { role: "user" | "model"; text: string }[];
+  /** Photos as JPEG data URLs. */
+  images?: string[];
 }): Promise<string> {
-  const { data, error } = await supabase.functions.invoke("advisor", { body: input });
+  // `actions` tells the server this app can show and run the advisor's changes.
+  const { data, error } = await supabase.functions.invoke("advisor", { body: { ...input, actions: true } });
   if (error) {
     // For an HTTP error, `context` is the response.
     const answer = await (error as { context?: Response }).context?.json?.().catch(() => null);

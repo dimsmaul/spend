@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { splitFile } from "../domain/attachment";
 import type { useAdvisorChat } from "../hooks/use-advisor-chat";
 import { useAdvisorSessions } from "../query/queries";
 
@@ -62,7 +63,7 @@ export const ChatHistory: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }> 
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="line-clamp-2 text-sm font-medium">{session.title || t("advisor.untitled")}</span>
+                    <span className="line-clamp-2 text-sm font-medium">{splitFile(session.title).text || splitFile(session.title).file || t("advisor.untitled")}</span>
                     <span className="text-xs text-muted-foreground">
                       {day(session.created_at)} · {t("advisor.messageCount", { count: String(session.messages) })}
                     </span>
