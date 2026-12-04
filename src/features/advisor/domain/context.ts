@@ -187,10 +187,11 @@ export function buildContext(
     rules: () =>
       section(
         'Category rules (checked top to bottom, the first pattern that matches a description wins)',
-        'ref | pattern | category',
+        'ref | category | pattern (the rest of the line, exactly as written)',
         [...(data.rules ?? [])]
           .sort((a, b) => a.position - b.position)
-          .map((r) => line(addRef(refs, 'rule', r), r.pattern, r.category)),
+          // A pattern may hold "|", so it goes last and keeps it; only line breaks are taken out.
+          .map((r) => `${line(addRef(refs, 'rule', r), r.category)} | ${r.pattern.replace(/[\r\n]+/g, ' ')}`),
       ),
   };
   return [todayLine(today, base), ...kinds.map((kind) => builders[kind]())].join('\n\n');

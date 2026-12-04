@@ -7,7 +7,8 @@ import { createRecurringRule, togglePauseRecurringRule } from "@/features/recurr
 import { recurringValuesFromTransaction } from "@/features/recurring/hooks/recurring-utils";
 import { createTransaction, deleteTransaction, updateTransaction } from "@/features/transactions/query/transactions";
 import { buildConvertParams, buildRevertParams } from "@/features/transactions/query/transfer-convert";
-import { createWallet, deleteWallet, fetchWallets, updateWallet } from "@/features/wallets/query/wallets";
+import { todayLocal } from "@/features/recurring/query/recurring";
+import { createWallet, deleteWallet, fetchWallets, transferBetweenWallets, updateWallet } from "@/features/wallets/query/wallets";
 import { useCurrencyStore } from "@/stores/currencyStore";
 import type { Transaction, Wallet } from "@/types";
 import { resolveWallet, type Change } from "../domain/actions";
@@ -34,21 +35,9 @@ const walletId = async (name: string) => (await walletOf(name)).id;
 const base = () => useCurrencyStore.getState().base;
 const currencyOf = (wallet: Pick<Wallet, "currency">) => wallet.currency || base();
 
-/**
- * What arrives in `to` when money leaves `from`: nothing to send when both use one currency (the same
- * amount arrives), else the amount the model gave, which is required.
- * ponytail: `to_amount` rides along as an extra field; transactions' create/update write it once the
- * bulk-edit branch adds it, until then the database refuses a transfer between currencies (safe).
- */
-function received(from: Wallet, to: Wallet, toAmount?: number): { to_amount?: number } {
-  if (currencyOf(from) === currencyOf(to)) return {};
-  if (!toAmount) throw new ChangeError("transactions.errors.toAmountRequired");
-  return { to_amount: toAmount };
-}
-
-/** A recurring rule carries one amount, so a schedule between currencies is refused. */
-function sameCurrency(from: Wallet, to: Wallet) {
-  if (currencyOf(from) !== currencyOf(to)) throw new ChangeError("advisor.action.recurringCurrency");
+/** A schedule or a conversion carries one amount, so between currencies it is refused with `key`. */
+function sameCurrency(from: Wallet, to: Wallet, key: string) {
+  if (currencyOf(from) !== currencyOf(to)) throw new ChangeError(key);
 }
 
 /** Transfers are changed only by converting them back, or deleted. */
@@ -93,6 +82,21 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
     } else if (change.kind === "transfer") {
       const [from, to] = [await walletOf(change.from), await walletOf(change.to)];
       if (from.id === to.id) throw new ChangeError("wallets.errors.sameWallet");
+      if (currencyOf(from) !== currencyOf(to)) {
+        // Only the wallet transfer writes what arrived in the other currency, and it is always dated today.
+        // ponytail: switch to createTransaction once it takes to_amount (asked of the transactions feature).
+        if (!change.toAmount) throw new ChangeError("transactions.errors.toAmountRequired");
+        if (change.date !== todayLocal()) throw new ChangeError("advisor.action.transferToday");
+        await transferBetweenWallets({
+          fromWalletId: from.id,
+          toWalletId: to.id,
+          amount: change.amount,
+          toAmount: change.toAmount,
+          adminFee: change.fee ?? 0,
+          note: change.description,
+        });
+        return;
+      }
       await createTransaction({
         type: "TRANSFER",
         amount: change.amount,
@@ -102,12 +106,11 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
         wallet_id: from.id,
         to_wallet_id: to.id,
         admin_fee: change.fee ?? 0,
-        ...received(from, to, change.toAmount),
       });
     } else if (change.kind === "recurring") {
       const wallet = await walletOf(change.wallet);
       const to = change.toWallet ? await walletOf(change.toWallet) : null;
-      if (to) sameCurrency(wallet, to);
+      if (to) sameCurrency(wallet, to, "advisor.action.recurringCurrency");
       await createRecurringRule({
         name: change.name,
         amount: change.amount,
@@ -141,7 +144,7 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
     if (record.type === "TRANSFER") {
       const all = await fetchWallets();
       const [from, to] = [all.find((w) => w.id === record.wallet_id), all.find((w) => w.id === record.to_wallet_id)];
-      if (from && to) sameCurrency(from, to);
+      if (from && to) sameCurrency(from, to, "advisor.action.recurringCurrency");
     }
     await createRecurringRule({
       ...values,
@@ -160,10 +163,9 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
     const own = all.find((w) => w.id === record.wallet_id);
     const other = resolveWallet(change.wallet, all);
     if (!other) throw new ChangeError("advisor.action.unknownWallet", { name: change.wallet });
-    const params = buildConvertParams(record, other.id, change.fee ?? 0);
-    // An expense keeps paying from its wallet; an income is paid by the other one.
-    const [from, to] = record.type === "EXPENSE" ? [own, other] : [other, own];
-    await updateTransaction({ ...params, ...(from && to ? received(from, to, change.toAmount) : {}) });
+    // The row keeps its one amount, which only means the same on both sides in one currency.
+    if (own) sameCurrency(own, other, "advisor.action.convertCurrency");
+    await updateTransaction(buildConvertParams(record, other.id, change.fee ?? 0));
     return;
   }
 

@@ -71,7 +71,7 @@ export type Change =
   | { op: 'edit'; kind: 'rule'; ref: string; fields: Partial<RuleFields> }
   | { op: 'delete'; kind: 'transaction' | 'wallet' | 'budget'; ref: string }
   /** An income or expense becomes a transfer with `wallet` (the other side), or a transfer goes back. */
-  | { op: 'convert'; kind: 'transaction'; ref: string; to: 'TRANSFER'; wallet: string; fee?: number; toAmount?: number }
+  | { op: 'convert'; kind: 'transaction'; ref: string; to: 'TRANSFER'; wallet: string; fee?: number }
   | { op: 'convert'; kind: 'transaction'; ref: string; to: 'INCOME' | 'EXPENSE' }
   /** A recurring rule that repeats this transaction from its next occurrence. */
   | { op: 'recur'; kind: 'transaction'; ref: string; interval: Interval }
@@ -298,7 +298,7 @@ function parseChange(line: string): Change | null {
   }
   if (op === 'convert') {
     if (rest.to === 'TRANSFER') {
-      const ok = onlyFields(rest, { to: () => true, wallet: isText, fee: isFee, toAmount: isAmount }, ['wallet']);
+      const ok = onlyFields(rest, { to: () => true, wallet: isText, fee: isFee }, ['wallet']);
       return ok ? ({ op, kind: 'transaction', ref, ...ok, wallet: String(ok.wallet).trim() } as Change) : null;
     }
     const ok = onlyFields(rest, { to: (v) => TX_TYPES.includes(v) }, ['to']);

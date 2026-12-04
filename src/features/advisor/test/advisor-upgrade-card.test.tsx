@@ -129,6 +129,31 @@ test("a bulk edit that fails is put back and stays on the card", async () => {
   expect(screen.getByRole("button", { name: "Confirm" })).toBeDefined();
 });
 
+test("a bulk wallet move skips rows that would change currency and shows the new wallet", async () => {
+  const { updated } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"wallet":"Beta"}}</bulk>`, [row("a"), row("u", { wallet_id: "w-u", wallet_name: "Dollars", currency: "USD" })]);
+  await ask("move rides to Beta");
+  await waitFor(() => expect(screen.getByText("2 transactions match; 1 will change:")).toBeDefined());
+  expect(screen.getByText(/Alpha → Beta/)).toBeDefined();
+  expect(screen.getByText("1 skipped: that wallet uses another currency.")).toBeDefined();
+  await confirm();
+  await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+  expect(updated.mock.calls[0][0]).toMatchObject({ id: "a", wallet_id: "w-b" });
+});
+
+test("re-applying category rules uses the user's rules and skips rows none matches", async () => {
+  const { updated } = setup(`<bulk>{"filter":{"from":"2026-11-01","to":"2026-11-30"},"set":{"rules":true}}</bulk>`, [
+    row("a"),
+    row("n", { description: "Groceries" }),
+  ]);
+  spyOn(rulesApi, "fetchCategoryRules").mockResolvedValue([{ id: "k-1", categoryId: "c2", category: "Transport", pattern: "RIDE", position: 1 }]);
+  await ask("re-apply my rules to last month");
+  await waitFor(() => expect(screen.getByText("2 transactions match; 1 will change:")).toBeDefined());
+  expect(screen.getByText("1 skipped: no category rule matches.")).toBeDefined();
+  await confirm();
+  await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+  expect(updated.mock.calls[0][0]).toMatchObject({ id: "a", category: "Transport" });
+});
+
 test("a bulk edit naming an unknown wallet offers nothing to confirm", async () => {
   setup(`<bulk>{"filter":{"wallets":["Gamma"]},"set":{"category":"Transport"}}</bulk>`, [row("a")]);
   await ask("tag Gamma");

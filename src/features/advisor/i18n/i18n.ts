@@ -48,6 +48,8 @@ export const en: TranslationDictionary = {
       bulkDone: "Changed {count} transactions.",
       transferLocked: "A transfer cannot be edited here. Convert it back to an expense or income first, or delete it.",
       recurringCurrency: "These wallets use different currencies, and a schedule carries one amount. Set it up between wallets of the same currency.",
+      convertCurrency: "These wallets use different currencies, so the amount would not mean the same on both sides. Delete the transaction and add a transfer instead.",
+      transferToday: "A transfer between currencies can only be added for today. Add it with today's date, or record it from the wallet page.",
     },
     interval: { MONTHLY: "monthly", WEEKLY: "weekly", YEARLY: "yearly" },
     change: {
@@ -171,6 +173,8 @@ export const id: TranslationDictionary = {
       bulkDone: "Mengubah {count} transaksi.",
       transferLocked: "Transfer tidak bisa diubah di sini. Ubah dulu kembali jadi pengeluaran atau pemasukan, atau hapus.",
       recurringCurrency: "Kedua dompet memakai mata uang berbeda, sedangkan jadwal hanya punya satu jumlah. Buat jadwal antar dompet dengan mata uang yang sama.",
+      convertCurrency: "Kedua dompet memakai mata uang berbeda, jadi jumlahnya tidak sama artinya di kedua sisi. Hapus transaksinya lalu catat sebagai transfer.",
+      transferToday: "Transfer antar mata uang hanya bisa dicatat untuk hari ini. Catat dengan tanggal hari ini, atau dari halaman dompet.",
     },
     interval: { MONTHLY: "bulanan", WEEKLY: "mingguan", YEARLY: "tahunan" },
     change: {

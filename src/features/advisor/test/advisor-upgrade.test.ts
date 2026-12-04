@@ -5,6 +5,7 @@ import type { CategoryRule } from "@/features/categories/rules";
 import * as categoriesApi from "@/features/categories/query/categories";
 import * as rulesApi from "@/features/categories/query/rules";
 import * as recurringApi from "@/features/recurring/query/recurring";
+import { todayLocal } from "@/features/recurring/query/recurring";
 import type { RecurringRule } from "@/features/recurring/types";
 import * as txApi from "@/features/transactions/query/transactions";
 import * as walletsApi from "@/features/wallets/query/wallets";
@@ -71,6 +72,7 @@ describe("parsing the new lines", () => {
       `{"op":"add","kind":"recurring","name":"x","type":"EXPENSE","amount":1,"interval":"DAILY","next":"2027-01-01","category":"c","wallet":"A"}`,
       `{"op":"convert","ref":"t1a2b3","to":"TRANSFER"}`, // no other wallet
       `{"op":"convert","ref":"t1a2b3","to":"INCOME","wallet":"B"}`,
+      `{"op":"convert","ref":"t1a2b3","to":"TRANSFER","wallet":"B","toAmount":5}`, // one amount only
       `{"op":"convert","ref":"w1a2b3","to":"INCOME"}`,
       `{"op":"pause","ref":"t1a2b3"}`,
       `{"op":"pause","ref":"r1a2b3","now":true}`,
@@ -197,7 +199,9 @@ describe("context", () => {
     // A paused schedule is listed, so it can be resumed.
     expect(text).toMatch(/r[0-9a-z]+ \| Gym \| paused \| EXPENSE/);
     expect(text).toContain("5 + fee 1 | WEEKLY | 2026-12-10 | Transfer | Alpha -> Dollars");
-    // Rules in priority order.
+    // Rules in priority order, each pattern exactly as written ("|" included).
+    expect(text).toMatch(/k[0-9a-z]+ \| Transport \| RIDE\|CAB$/m);
+    expect(text.indexOf("RIDE|CAB")).toBeGreaterThan(-1);
     expect(text.indexOf("RIDE|CAB")).toBeLessThan(text.indexOf("/cafe/"));
     const kinds = [...refs].map(([ref, entry]) => `${ref[0]}:${entry.kind}:${entry.record.id}`).sort();
     expect(kinds).toEqual([
@@ -261,10 +265,14 @@ describe("applying", () => {
       admin_fee: 2,
     });
 
-    const cross: Change = { op: "add", kind: "transfer", date: "2026-12-01", from: "Alpha", to: "Dollars", amount: 16000, description: "x" };
+    // Between currencies it goes through the wallet transfer, which records what arrived (today only).
+    const moved = spyOn(walletsApi, "transferBetweenWallets").mockResolvedValue();
+    const cross: Change = { op: "add", kind: "transfer", date: todayLocal(), from: "Alpha", to: "Dollars", amount: 16000, description: "x" };
     expect((await reasonOf(run([cross]))).message).toBe("transactions.errors.toAmountRequired");
-    await run([{ ...cross, toAmount: 1 } as Change]);
-    expect(created.mock.calls.at(-1)?.[0]).toMatchObject({ to_wallet_id: "w-u", to_amount: 1 });
+    expect((await reasonOf(run([{ ...cross, date: "2020-01-01", toAmount: 1 } as Change]))).message).toBe("advisor.action.transferToday");
+    await run([{ ...cross, toAmount: 1, fee: 500 } as Change]);
+    expect(moved.mock.calls).toEqual([[{ fromWalletId: "w-a", toWalletId: "w-u", amount: 16000, toAmount: 1, adminFee: 500, note: "x" }]]);
+    expect(created).toHaveBeenCalledTimes(1);
   });
 
   it("converts an expense to a transfer and a transfer back", async () => {
@@ -283,10 +291,13 @@ describe("applying", () => {
     expect(updated.mock.calls[0][0]).toEqual({ id: "tx-1", type: "TRANSFER", wallet_id: "w-a", to_wallet_id: "w-b", admin_fee: 3 });
     expect(updated.mock.calls[1][0]).toEqual({ id: "tx-2", type: "INCOME", wallet_id: "w-b", to_wallet_id: null, admin_fee: 0 });
 
-    // An income from a wallet in another currency needs what arrived.
-    const income = refsOf([["t1a2b3", { kind: "transaction", record: tx({ type: "INCOME" }) }]]);
-    const convert: Change = { op: "convert", kind: "transaction", ref: "t1a2b3", to: "TRANSFER", wallet: "Dollars" };
-    expect((await reasonOf(run([convert], income))).message).toBe("transactions.errors.toAmountRequired");
+    // The row has one amount, so a conversion between currencies is refused either way.
+    for (const type of ["INCOME", "EXPENSE"] as const) {
+      const one = refsOf([["t1a2b3", { kind: "transaction", record: tx({ type }) }]]);
+      const convert: Change = { op: "convert", kind: "transaction", ref: "t1a2b3", to: "TRANSFER", wallet: "Dollars" };
+      expect((await reasonOf(run([convert], one))).message).toBe("advisor.action.convertCurrency");
+    }
+    expect(updated).toHaveBeenCalledTimes(2);
   });
 
   it("never moves a row to a wallet of another currency, and does not edit a transfer", async () => {

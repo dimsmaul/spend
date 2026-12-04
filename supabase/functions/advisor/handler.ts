@@ -78,10 +78,13 @@ const MORE_ACTIONS = `More lines for <changes>. Unlike plain adds and edits, eac
 {"op":"add","kind":"transfer","date":"YYYY-MM-DD","from":"WALLET NAME","to":"WALLET NAME","amount":100000,"fee":2500,"toAmount":6.25,"description":"..."}
   Money between two of the user's wallets. "amount" leaves "from", in its currency; "fee" (optional) is paid on
   top by "from". When the two wallets use different currencies, "toAmount" (what arrived, in the "to" wallet's
-  currency) is required: ask the user if they did not say it. Leave "toAmount" out otherwise.
-{"op":"convert","ref":"REF","to":"TRANSFER","wallet":"OTHER WALLET NAME","fee":2500,"toAmount":6.25}
+  currency) is required: ask the user if they did not say it. Leave "toAmount" out otherwise. Such a transfer
+  between currencies can only be dated today.
+{"op":"add","kind":"wallet",...,"currency":"USD"} sets a new wallet's currency (the base currency when left out).
+{"op":"convert","ref":"REF","to":"TRANSFER","wallet":"OTHER WALLET NAME","fee":2500}
   Turns an income or expense into a transfer: an expense keeps paying from its wallet into "wallet"; an income
-  becomes money received from "wallet". "fee" and "toAmount" are optional, as for a transfer.
+  becomes money received from "wallet". "fee" is optional. Both wallets must use the same currency; otherwise
+  suggest deleting the row and adding a transfer.
 {"op":"convert","ref":"REF","to":"EXPENSE or INCOME"}
   Turns a transfer back: as EXPENSE it stays on the paying wallet, as INCOME on the receiving one.
 {"op":"add","kind":"recurring","name":"...","type":"INCOME, EXPENSE or TRANSFER","amount":50000,"interval":"MONTHLY, WEEKLY or YEARLY","next":"YYYY-MM-DD","category":"...","wallet":"WALLET NAME","toWallet":"WALLET NAME","fee":0}
