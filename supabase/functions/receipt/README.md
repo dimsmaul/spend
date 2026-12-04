@@ -18,6 +18,12 @@ supabase functions deploy receipt
 
 Leave JWT verification on (the default): do not deploy with `--no-verify-jwt`.
 
+## Category rules (optional)
+
+The app may send `rules: [{ "category": "Transport", "pattern": "GOJEK|GRAB" }, ...]` next to
+`categories`, in priority order. They are added to the prompt as hints; rules for a category not in
+`categories` are dropped. Without them nothing changes.
+
 ## Test
 
 ```sh

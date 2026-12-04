@@ -3,6 +3,7 @@ import { createTransaction } from "@/features/transactions/query/transactions";
 import { fail } from "@/lib/api/atomic";
 import type { TransactionType } from "@/types";
 import { INCOME_CATEGORIES } from "@/constants/categories";
+import { categoryFor, createMatcher, fetchCategoryRulesOrEmpty } from "@/features/categories";
 import type { BcaStatement } from "../import/bca-statement";
 import type { InboxItem, InboxSource } from "../types";
 
@@ -70,6 +71,7 @@ const OTHER_INCOME = INCOME_CATEGORIES.find((c) => c.id === "other")!.name;
 /**
  * Puts a parsed statement in the inbox as drafts, in one insert. Rows imported before (in any
  * status, approved or discarded too) are skipped, so the same statement can be picked twice.
+ * Each draft's category comes from the first matching category rule (see the categories feature).
  */
 export async function importStatement(
   statement: BcaStatement,
@@ -86,13 +88,15 @@ export async function importStatement(
 
   const fresh = statement.rows.filter((row) => !known.has(ref(row.index)));
   if (fresh.length) {
+    // The first matching category rule decides; without one the old defaults stay.
+    const matcher = createMatcher(await fetchCategoryRulesOrEmpty());
     const { error } = await supabase.from("transaction_inbox").insert(
       fresh.map((row) => ({
         source: "BANK_PDF",
         description: row.description,
         amount: row.amount,
         date: row.date,
-        category: row.type === "INCOME" ? OTHER_INCOME : "Lainnya",
+        category: categoryFor(matcher, row.description) ?? (row.type === "INCOME" ? OTHER_INCOME : "Lainnya"),
         wallet_id: walletId,
         status: "PENDING",
         raw_data: { ref: ref(row.index), type: row.type, lines: row.lines },

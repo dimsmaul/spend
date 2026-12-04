@@ -1,5 +1,6 @@
 // Smart scan through the `receipt` Edge Function: the AI key stays on the server (saved in the app's
 // AI settings). Only the recognised text is sent, never the photo.
+import { fetchCategoryRulesOrEmpty } from "@/features/categories";
 import { supabase } from "@/lib/supabase";
 import { STANDARD_CATEGORIES, standardizeReceipt } from "./llm-parser";
 import type { ScannedReceipt } from "./types";
@@ -25,8 +26,10 @@ export const redactLongDigits = (text: string): string =>
 /** A failure is thrown as a `transactions.serverErrors.<code>` translation key. */
 export async function parseReceiptWithServer(rawText: string): Promise<ScannedReceipt> {
   const text = redactLongDigits(rawText.trim()).slice(0, MAX_TEXT);
+  // The user's category rules go along as hints (the server keeps those of the standard categories).
+  const rules = (await fetchCategoryRulesOrEmpty()).map(({ category, pattern }) => ({ category, pattern }));
   const { data, error } = await supabase.functions.invoke("receipt", {
-    body: { text, categories: [...STANDARD_CATEGORIES] },
+    body: { text, categories: [...STANDARD_CATEGORIES], ...(rules.length ? { rules } : {}) },
   });
   if (error) {
     // For an HTTP error, `context` is the response.

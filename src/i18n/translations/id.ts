@@ -10,6 +10,7 @@ import { id as advisor } from "@/features/advisor/i18n/i18n";
 import { id as aiSettings } from "@/features/ai/i18n/i18n";
 import { id as budgets } from "@/features/budgets/i18n/i18n";
 import { id as cutoff } from "@/features/cutoff/i18n/i18n";
+import { id as categoryRules } from "@/features/categories/i18n/i18n";
 import { id as theme } from "@/features/theme/i18n/i18n";
 import { id as wallets } from "@/features/wallets/i18n/i18n";
 import { id as inbox } from "@/features/inbox/i18n/i18n";
@@ -115,6 +116,7 @@ export const id: TranslationDictionary = {
   ...aiSettings,
   ...budgets,
   ...cutoff,
+  ...categoryRules,
   ...theme,
   ...wallets,
   ...inbox,

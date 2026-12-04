@@ -38,11 +38,14 @@ function world(
     ai?: object | null;
     user?: any;
     config?: Row[];
+    /** Rows of category_rules (as PostgREST returns them); null: the table does not exist yet. */
+    rules?: Row[] | null;
     /** Answers for the platforms' own APIs; return nothing to use the default. */
     platform?: (url: URL, init: any) => Response | undefined;
   } = {},
 ) {
   const db: Record<string, Row[]> = { bot_config: options.config ?? configs(), bot_links: [], bot_codes: [], bot_events: [], transaction_inbox: [], categories: [{ name: "Kuliner" }, { name: "Lainnya" }] };
+  if (options.rules !== null) db.category_rules = options.rules ?? [];
   const files = new Map<string, Uint8Array>();
   const sent: string[] = [];
   const aiCalls: any[] = [];
@@ -51,7 +54,7 @@ function world(
 
   const matches = (row: Row, params: URLSearchParams) =>
     [...params].every(([key, raw]) => {
-      if (key === "select" || key === "limit") return true;
+      if (key === "select" || key === "limit" || key === "order") return true;
       if (raw.startsWith("eq.")) return String(row[key]) === raw.slice(3);
       if (raw.startsWith("gt.")) return String(row[key]) > raw.slice(3);
       if (raw.startsWith("lt.")) return String(row[key]) < raw.slice(3);
@@ -271,6 +274,28 @@ describe("a photo becomes an inbox draft", () => {
     expect(w.aiCalls[0].messages[1].content[0].image_url.url).toStartWith("data:image/jpeg;base64,");
     expect(w.aiCalls[0].provider).toEqual({ data_collection: "deny" });
     expect(w.sent.at(-1)).toContain("Rp 47.730");
+  });
+
+  it("hands the user's category rules to the AI, in priority order", async () => {
+    const rules = [
+      { pattern: "kopi|cafe", position: 1, categories: { name: "Kuliner" } },
+      { pattern: "gone", position: 2, categories: { name: "Deleted" } },
+      { pattern: "/bayar/i", position: 3, categories: null },
+    ];
+    const w = await linked({ rules });
+    await w.telegram(photo);
+    const system = w.aiCalls[0].messages[0].content as string;
+    expect(system).toContain('"/kopi|cafe/i" => "Kuliner"');
+    expect(system).not.toContain("gone");
+    expect(system).not.toContain("bayar");
+    expect(w.db.transaction_inbox).toHaveLength(1);
+  });
+
+  it("still reads the receipt when the rules table is not there yet", async () => {
+    const w = await linked({ rules: null });
+    await w.telegram(photo);
+    expect(w.db.transaction_inbox).toHaveLength(1);
+    expect(w.aiCalls[0].messages[0].content).not.toContain("category rules");
   });
 
   it("only once for a repeated delivery", async () => {

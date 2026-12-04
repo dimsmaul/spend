@@ -41,6 +41,11 @@ The model must accept images. A linked account can add 50 receipts per 24 hours.
 Use a permanent system user token for WhatsApp; the test token expires after a day.
 `WHATSAPP_GRAPH_VERSION` is an optional secret, default `v26.0`.
 
+## Category rules
+
+When a photo is read, the account's `category_rules` rows are passed to the AI as hints (see
+`supabase/category-rules.sql`). If the table is missing or cannot be read, receipts are read without them.
+
 ## Test
 
 ```sh
