@@ -23,12 +23,15 @@ export function recordLabel(change: Extract<Change, { ref: string }>, refs: RefM
     });
   }
   if (change.kind === 'rule') return t('advisor.change.rule', { pattern: record.pattern, category: record.category });
+  if (change.kind === 'draft') {
+    return t('advisor.change.draft', { description: record.description || record.category, date: record.date, amount: String(record.amount) });
+  }
   return t(`advisor.change.${change.kind}`, { name: change.kind === 'budget' ? record.category : record.name });
 }
 
 /** What the record held before, per field name used in a change. */
 function oldValue(kind: Change['kind'], field: string, record: any): unknown {
-  if (kind === 'transaction' && field === 'wallet') return record.wallet_name;
+  if ((kind === 'transaction' || kind === 'draft') && field === 'wallet') return record.wallet_name || undefined;
   if (kind === 'budget' && field === 'name') return record.category;
   if (kind === 'budget' && field === 'limit') return record.target_amount;
   if (kind === 'budget' && field === 'categories') return undefined;
@@ -98,8 +101,10 @@ export function describeChange(change: Change, refs: RefMap, words: Words): stri
     return t('advisor.change.addRule', { pattern: change.pattern, category: change.category });
   }
 
+  if (change.op === 'rules') return t('advisor.change.inboxRules');
   const what = recordLabel(change, refs, words);
   if (change.op === 'delete') return t('advisor.change.deleted', { what });
+  if (change.op === 'approve' || change.op === 'discard') return t(`advisor.change.${change.op}`, { what });
   if (change.op === 'pause' || change.op === 'resume') return t(`advisor.change.${change.op}`, { what });
   if (change.op === 'recur') return t('advisor.change.recur', { what, interval: t(`advisor.interval.${change.interval}`) });
   if (change.op === 'convert') {

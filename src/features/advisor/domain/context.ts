@@ -4,6 +4,7 @@
 import type { Budget } from '@/features/budgets/types';
 import type { Debt } from '@/features/debts/types';
 import type { CategoryRule } from '@/features/categories/rules';
+import type { InboxItem } from '@/features/inbox/types';
 import type { RecurringRule } from '@/features/recurring/types';
 import { baseAmount } from '@/features/currency/money';
 import type { Goal, Transaction, Wallet } from '@/types';
@@ -21,6 +22,8 @@ export interface ContextData {
   debts?: Debt[];
   recurring?: RecurringRule[];
   rules?: CategoryRule[];
+  /** PENDING inbox drafts. */
+  inbox?: InboxItem[];
   /** The base currency; IDR when not given. */
   currency?: string;
 }
@@ -40,9 +43,9 @@ const section = (title: string, header: string, rows: string[]) =>
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-export type RefKind = 'transaction' | 'wallet' | 'budget' | 'recurring' | 'rule';
+export type RefKind = 'transaction' | 'wallet' | 'budget' | 'recurring' | 'rule' | 'draft';
 /** The first letter of a ref says its kind (read back in actions.ts). */
-const REF_LETTER: Record<RefKind, string> = { transaction: 't', wallet: 'w', budget: 'b', recurring: 'r', rule: 'k' };
+const REF_LETTER: Record<RefKind, string> = { transaction: 't', wallet: 'w', budget: 'b', recurring: 'r', rule: 'k', draft: 'i' };
 export type RefMap = Map<string, { kind: RefKind; record: any }>;
 
 /** FNV-1a: the same id always gives the same ref, and a ref does not reveal the id. */
@@ -180,6 +183,27 @@ export function buildContext(
             r.next_due_date,
             r.category,
             r.type === 'TRANSFER' ? `${r.wallet_name ?? nameOf(r.wallet_id)} -> ${nameOf(r.to_wallet_id)}` : (r.wallet_name ?? nameOf(r.wallet_id)),
+          ),
+        ),
+      );
+    },
+    inbox: () => {
+      const wallets = data.wallets ?? [];
+      const wallet = (item: InboxItem) => wallets.find((w) => w.id === item.wallet_id);
+      return section(
+        'Inbox drafts (not recorded yet; approving records them as transactions)',
+        'ref | date | type | amount | category | description | wallet | source',
+        (data.inbox ?? []).map((item) =>
+          line(
+            addRef(refs, 'draft', item),
+            item.date,
+            item.type,
+            // In the draft's wallet's currency; the base one while it has no wallet.
+            money(item.amount, wallet(item)?.currency, base),
+            item.category,
+            item.description,
+            wallet(item)?.name ?? (item.wallet_name || '-'),
+            item.source,
           ),
         ),
       );

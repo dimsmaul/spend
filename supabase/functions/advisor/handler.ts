@@ -97,8 +97,17 @@ const MORE_ACTIONS = `More lines for <changes>. Unlike plain adds and edits, eac
 {"op":"edit","ref":"REF","pattern":"...","category":"..."}
   A category rule: a regular expression matched against descriptions, ignoring case unless written as
   /pattern/flags. Rules are checked top to bottom and the first match wins. The category must already exist.
+Inbox drafts are rows not recorded yet (bank imports, scans); approving one records it as a transaction:
+{"op":"edit","ref":"REF","category":"...","wallet":"WALLET NAME","date":"YYYY-MM-DD","description":"...","type":"INCOME or EXPENSE"}
+  Changes a draft (any of those fields), made at once like other edits. Its amount stays in its wallet's currency,
+  so its wallet can only change to one of the same currency.
+{"op":"approve","ref":"REF"} and {"op":"discard","ref":"REF"} record or throw away a draft; both wait for the
+  user to confirm, and approvals in a row are made all together or not at all. A draft needs a wallet first.
+{"op":"rules","kind":"inbox"} gives every draft the category its first matching category rule picks (waits for
+  the user to confirm).
 Refs start with t for a transaction (transfers too: they can be converted back or deleted, not edited), r for a
-schedule (mention @rutin) and k for a category rule (mention @aturan).
+schedule (mention @rutin), k for a category rule (mention @aturan) and i for an inbox draft (mention @inbox).
+An <import> card also lets the user send the rows to the Inbox as drafts instead of recording them now.
 An amount is always in the currency of its wallet (for a transfer, the paying one). Never move a transaction to a
 wallet of another currency, by edit, move or bulk edit: suggest deleting it and adding it again there instead.
 

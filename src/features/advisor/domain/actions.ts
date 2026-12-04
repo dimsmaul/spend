@@ -53,6 +53,14 @@ export interface RecurringFields {
   toWallet?: string;
   fee?: number;
 }
+/** What may change on an inbox draft before it is approved. */
+export interface DraftFields {
+  category: string;
+  wallet: string;
+  date: string;
+  description: string;
+  type: 'INCOME' | 'EXPENSE';
+}
 export interface RuleFields {
   category: string;
   pattern: string;
@@ -69,6 +77,12 @@ export type Change =
   | { op: 'edit'; kind: 'wallet'; ref: string; fields: Partial<WalletFields> }
   | { op: 'edit'; kind: 'budget'; ref: string; fields: Partial<BudgetFields> }
   | { op: 'edit'; kind: 'rule'; ref: string; fields: Partial<RuleFields> }
+  | { op: 'edit'; kind: 'draft'; ref: string; fields: Partial<DraftFields> }
+  /** Record an inbox draft as a transaction, or throw it away. */
+  | { op: 'approve'; kind: 'draft'; ref: string }
+  | { op: 'discard'; kind: 'draft'; ref: string }
+  /** Every inbox draft gets the category its description's first matching category rule picks. */
+  | { op: 'rules'; kind: 'inbox' }
   | { op: 'delete'; kind: 'transaction' | 'wallet' | 'budget'; ref: string }
   /** An income or expense becomes a transfer with `wallet` (the other side), or a transfer goes back. */
   | { op: 'convert'; kind: 'transaction'; ref: string; to: 'TRANSFER'; wallet: string; fee?: number }
@@ -112,7 +126,7 @@ export type Proposal =
   | { kind: 'changes'; changes: Change[] };
 
 /** Run as soon as the answer arrives: adding and editing transactions, wallets and budgets (as before). */
-const RUNS_AT_ONCE = new Set(['add:transaction', 'add:wallet', 'add:budget', 'edit:transaction', 'edit:wallet', 'edit:budget']);
+const RUNS_AT_ONCE = new Set(['add:transaction', 'add:wallet', 'add:budget', 'edit:transaction', 'edit:wallet', 'edit:budget', 'edit:draft']);
 
 /**
  * The one place that says what waits for Confirm: deletes, and everything newer than plain adds and
@@ -169,7 +183,7 @@ function parseRow(line: string): ImportRow | null {
 }
 
 /** Checks each given field; `whole` also requires every field. Returns the cleaned fields or null. */
-const CHECKS: Record<'transaction' | 'wallet' | 'budget' | 'transfer' | 'recurring' | 'rule', Record<string, (value: any) => boolean>> = {
+const CHECKS: Record<'transaction' | 'wallet' | 'budget' | 'transfer' | 'recurring' | 'rule' | 'draft', Record<string, (value: any) => boolean>> = {
   transaction: {
     date: isRealDate,
     type: (v) => TX_TYPES.includes(v),
@@ -213,6 +227,13 @@ const CHECKS: Record<'transaction' | 'wallet' | 'budget' | 'transfer' | 'recurri
     category: isText,
     pattern: (v) => isText(v) && v.length <= 200,
   },
+  draft: {
+    category: isText,
+    wallet: isText,
+    date: isRealDate,
+    description: isText,
+    type: (v) => TX_TYPES.includes(v),
+  },
 };
 
 /** Fields an add may leave out. */
@@ -239,16 +260,19 @@ function fieldsOf(kind: keyof typeof CHECKS, source: Record<string, unknown>, wh
 }
 
 /** The first letter of a ref says its kind (see `REF_LETTER` in context.ts). */
-const KIND_OF_REF: Record<string, 'transaction' | 'wallet' | 'budget' | 'recurring' | 'rule'> = {
+const KIND_OF_REF: Record<string, 'transaction' | 'wallet' | 'budget' | 'recurring' | 'rule' | 'draft'> = {
   t: 'transaction',
   w: 'wallet',
   b: 'budget',
   r: 'recurring',
   k: 'rule',
+  i: 'draft',
 };
 /** What each op may do to which kind of ref. */
 const REF_OPS: Record<string, string[]> = {
-  edit: ['transaction', 'wallet', 'budget', 'rule'],
+  edit: ['transaction', 'wallet', 'budget', 'rule', 'draft'],
+  approve: ['draft'],
+  discard: ['draft'],
   delete: ['transaction', 'wallet', 'budget'],
   convert: ['transaction'],
   recur: ['transaction'],
@@ -287,13 +311,15 @@ function parseChange(line: string): Change | null {
     if (kind === 'recurring' && fields.type !== 'TRANSFER' && 'fee' in fields) return null;
     return { op: 'add', kind, ...fields } as Change;
   }
+  // The only line without a ref: it covers every draft in the inbox.
+  if (raw.op === 'rules') return raw.kind === 'inbox' && Object.keys(raw).length === 2 ? { op: 'rules', kind: 'inbox' } : null;
   if (!(raw.op in REF_OPS)) return null;
   const kind = typeof raw.ref === 'string' ? KIND_OF_REF[raw.ref[0]] : undefined;
-  if (!kind || !/^[twbrk][0-9a-z]{4,}$/.test(raw.ref) || !REF_OPS[raw.op].includes(kind)) return null;
+  if (!kind || !/^[twbrki][0-9a-z]{4,}$/.test(raw.ref) || !REF_OPS[raw.op].includes(kind)) return null;
   // Models copy "kind" from the add lines; fine as long as it agrees with the ref.
   if ('kind' in raw && raw.kind !== kind) return null;
   const { op, ref, kind: _kind, ...rest } = raw;
-  if (op === 'delete' || op === 'pause' || op === 'resume') {
+  if (op === 'delete' || op === 'pause' || op === 'resume' || op === 'approve' || op === 'discard') {
     return Object.keys(rest).length ? null : ({ op, kind, ref } as Change);
   }
   if (op === 'recur') {

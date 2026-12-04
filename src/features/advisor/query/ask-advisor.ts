@@ -4,6 +4,7 @@ import { fetchCategoryRules } from "@/features/categories/query/rules";
 import { fetchBudgets } from "@/features/budgets/query/budgets";
 import { fetchDebts } from "@/features/debts/query/debts";
 import { fetchGoals } from "@/features/goals/query/goals";
+import { fetchInbox } from "@/features/inbox/query/inbox";
 import { fetchRecurringRules } from "@/features/recurring/query/recurring";
 import { fetchTransactions } from "@/features/transactions/query/transactions";
 import { fetchWallets } from "@/features/wallets/query/wallets";
@@ -15,17 +16,18 @@ import { useCurrencyStore } from "@/stores/currencyStore";
 /** Reads fresh data, and only for what was mentioned. */
 export async function loadContextData(kinds: MentionKind[], period: Period): Promise<ContextData> {
   const wants = (kind: MentionKind) => kinds.includes(kind);
-  const [transactions, budgets, wallets, goals, debts, recurring, rules] = await Promise.all([
+  const [transactions, budgets, wallets, goals, debts, recurring, rules, inbox] = await Promise.all([
     wants("transactions") ? fetchTransactions() : undefined,
     wants("budgets") ? fetchBudgets(period.label) : undefined,
     // Transactions and schedules need wallet names too. The wallet list itself is only sent when mentioned.
-    wants("wallets") || wants("transactions") || wants("recurring") ? fetchWallets() : undefined,
+    wants("wallets") || wants("transactions") || wants("recurring") || wants("inbox") ? fetchWallets() : undefined,
     wants("goals") ? fetchGoals() : undefined,
     wants("debts") ? fetchDebts() : undefined,
     wants("recurring") ? fetchRecurringRules() : undefined,
     wants("rules") ? fetchCategoryRules() : undefined,
+    wants("inbox") ? fetchInbox() : undefined,
   ]);
-  return { transactions, budgets, wallets, goals, debts, recurring, rules, currency: useCurrencyStore.getState().base };
+  return { transactions, budgets, wallets, goals, debts, recurring, rules, inbox, currency: useCurrencyStore.getState().base };
 }
 
 /** Server error codes that have their own wording. */

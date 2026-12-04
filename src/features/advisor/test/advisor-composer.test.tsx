@@ -47,7 +47,7 @@ test("typing @ opens the list, arrows move, Enter picks without sending", async 
   expect(screen.queryByRole("listbox")).toBeNull();
 
   type("review @");
-  expect(screen.getAllByRole("option").length).toBe(7);
+  expect(screen.getAllByRole("option").length).toBe(8);
 
   await press("ArrowDown");
   await press("Enter");

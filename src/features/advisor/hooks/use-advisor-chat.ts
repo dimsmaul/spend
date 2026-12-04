@@ -14,6 +14,7 @@ import { attachedSection, readAttachment, withFile, type Attachment } from "../d
 import { importTransactions, moveTransactions, PartialApplyError } from "../query/apply-proposal";
 import { ChangeError, runChanges } from "../query/apply-changes";
 import { fetchCategories } from "@/features/categories/query/categories";
+import { createInboxItems } from "@/features/inbox/query/inbox";
 import type { Transaction } from "@/types";
 import { applyBulkEdit, type BulkPlan } from "@/features/transactions";
 import { askAdvisor, loadContextData } from "../query/ask-advisor";
@@ -171,7 +172,7 @@ export function useAdvisorChat() {
       done = err instanceof PartialApplyError ? err.done : 0;
       note = receipt(changes, done, refs, { t, money: formatCurrency }, reasonOf(err instanceof PartialApplyError ? err.reason : err));
     } finally {
-      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "categories", "recurring", "category-rules"]) {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "categories", "recurring", "category-rules", "inbox"]) {
         client.invalidateQueries({ queryKey: [key] });
       }
       setApplying(false);
@@ -270,7 +271,8 @@ export function useAdvisorChat() {
   /** Runs the confirmed change, then notes what was done in the chat. */
   const apply = async (
     resolved:
-      | { kind: "import"; walletId: string; walletName: string; rows: ImportRow[] }
+      /** `inbox`: saved as drafts to review on the Inbox page instead of recorded now. */
+      | { kind: "import"; walletId: string; walletName: string; rows: ImportRow[]; inbox?: boolean }
       | { kind: "move"; toWalletId: string; from: string; to: string; transactions: Transaction[] }
       | { kind: "changes"; changes: Change[] }
       | { kind: "bulk"; plan: BulkPlan },
@@ -288,11 +290,13 @@ export function useAdvisorChat() {
     try {
       const count =
         resolved.kind === "import"
-          ? await importTransactions(resolved.walletId, resolved.rows)
+          ? resolved.inbox
+            ? await createInboxItems(resolved.rows.map((row) => ({ ...row, wallet_id: resolved.walletId })), "MANUAL")
+            : await importTransactions(resolved.walletId, resolved.rows)
           : await moveTransactions(resolved.transactions, resolved.toWalletId);
       const note =
         resolved.kind === "import"
-          ? t("advisor.action.importDone", { count, wallet: resolved.walletName })
+          ? t(resolved.inbox ? "advisor.action.inboxDone" : "advisor.action.importDone", { count, wallet: resolved.walletName })
           : t("advisor.action.moveDone", { count, from: resolved.from, to: resolved.to });
       setOffer(null);
       await sendMessageMutation.mutateAsync({ role: "model", text: note, sessionId: offer.sessionId }).catch(() => {});
@@ -307,7 +311,7 @@ export function useAdvisorChat() {
         setApplyError(t("advisor.action.failed"));
       }
     } finally {
-      for (const key of ["transactions", "wallets", "budgets", "budget", "goals"]) {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "inbox"]) {
         client.invalidateQueries({ queryKey: [key] });
       }
       setApplying(false);

@@ -54,7 +54,8 @@ appended to the instructions so imported or added transactions get the user's ca
 With `actions: true` and `version: 2` the instructions also describe transfers (`"kind":"transfer"`),
 converting a row to a transfer and back (`"op":"convert"`), recurring schedules (`"kind":"recurring"`,
 `"op":"recur"`, `"op":"pause"`, `"op":"resume"`), category rules (`"kind":"rule"`, edit by `k…` ref) and
-bulk edits (a `<bulk>` block with a filter and what to set). The app shows each of these on a card and
+bulk edits (a `<bulk>` block with a filter and what to set, including turning rows into transfers) and
+Inbox drafts (edit by `i…` ref, `"op":"approve"`, `"op":"discard"`, `{"op":"rules","kind":"inbox"}`). The app shows each of these on a card and
 runs it only after Confirm. Apps that do not send `version: 2` get the earlier instructions unchanged.
 
 ## What this does not cover

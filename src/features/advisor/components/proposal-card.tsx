@@ -23,7 +23,8 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
   const categories = useCategories();
   if (!chat.offer) return null;
 
-  const shell = (body: React.ReactNode, onConfirm?: () => void) => (
+  /** The card, with Confirm when something can be applied and, for an import, a second choice. */
+  const shell = (body: React.ReactNode, onConfirm?: () => void, alternative?: { label: string; onClick: () => void }) => (
     <div role="region" aria-label={t("advisor.action.title")} className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-sm">
       <p className="font-medium">{t("advisor.action.title")}</p>
       {body}
@@ -36,6 +37,11 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
         <Button variant="outline" size="sm" disabled={chat.applying} onClick={chat.dismissOffer}>
           {t("advisor.action.dismiss")}
         </Button>
+        {alternative && (
+          <Button variant="outline" size="sm" disabled={chat.applying} onClick={alternative.onClick}>
+            {alternative.label}
+          </Button>
+        )}
         {onConfirm && (
           <Button size="sm" disabled={chat.applying} onClick={onConfirm}>
             {chat.applying ? t("advisor.action.applying") : t("advisor.action.confirm")}
@@ -120,6 +126,7 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
         </div>
         <ul className="flex flex-col gap-1">{balanceLine(wallet.name, wallet.balance, wallet.balance + change)}</ul>
         <p className="text-xs text-muted-foreground">{t("advisor.action.balanceNote")}</p>
+        <p className="text-xs text-muted-foreground">{t("advisor.action.inboxNote")}</p>
         {unknown.length > 0 && (
           <p className="text-xs text-amber-700 dark:text-amber-400">
             {t("advisor.action.unknownCategories", { list: unknown.join(", ") })}
@@ -127,6 +134,10 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
         )}
       </>,
       () => chat.confirmOffer({ kind: "import", walletId: wallet.id, walletName: wallet.name, rows: proposal.rows }),
+      {
+        label: t("advisor.action.toInbox"),
+        onClick: () => chat.confirmOffer({ kind: "import", walletId: wallet.id, walletName: wallet.name, rows: proposal.rows, inbox: true }),
+      },
     );
   }
 

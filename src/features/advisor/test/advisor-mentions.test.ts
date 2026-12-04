@@ -26,7 +26,7 @@ describe('mentions', () => {
 
   it('suggests while a mention is being typed and completes it', () => {
     expect(suggestMentions('review @tr', 'id')).toEqual(['transactions']);
-    expect(suggestMentions('@', 'id')).toHaveLength(7);
+    expect(suggestMentions('@', 'id')).toHaveLength(8);
     expect(suggestMentions('review @transaksi', 'id')).toEqual([]);
     expect(suggestMentions('tanpa mention', 'id')).toEqual([]);
     expect(completeMention('review @tr', 'transactions', 'id')).toBe('review @transaksi ');

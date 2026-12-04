@@ -2,7 +2,9 @@
 // so balances, budgets and goals move exactly as when a member does it by hand.
 import { createBudget, deleteBudget, updateBudget } from "@/features/budgets/query/budgets";
 import { fetchCategories } from "@/features/categories/query/categories";
-import { createCategoryRule, updateCategoryRule } from "@/features/categories/query/rules";
+import { createCategoryRule, fetchCategoryRules, updateCategoryRule } from "@/features/categories/query/rules";
+import { categoryFor, createMatcher } from "@/features/categories/rules";
+import { approveInboxItems, discardInboxItems, fetchInbox, updateInboxItem } from "@/features/inbox/query/inbox";
 import { createRecurringRule, togglePauseRecurringRule } from "@/features/recurring/query/recurring";
 import { recurringValuesFromTransaction } from "@/features/recurring/hooks/recurring-utils";
 import { createTransaction, deleteTransaction, updateTransaction } from "@/features/transactions/query/transactions";
@@ -128,7 +130,15 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
     return;
   }
 
+  if (change.op === "rules") {
+    await applyRulesToInbox();
+    return;
+  }
   const record = recordOf(refs, change);
+  if (change.op === "approve" || change.op === "discard") {
+    await runDrafts([change], refs);
+    return;
+  }
   if (change.op === "delete") {
     if (change.kind === "transaction") await deleteTransaction(record.id);
     else if (change.kind === "wallet") await deleteWallet(record.id);
@@ -189,6 +199,19 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
       ...(limit ? { target_amount: limit } : {}),
       ...(categories ? { category_ids: await categoryIds(categories) } : {}),
     });
+  } else if (change.kind === "draft") {
+    const { wallet, ...fields } = change.fields;
+    let moveTo = {};
+    if (wallet) {
+      const all = await fetchWallets();
+      const target = resolveWallet(wallet, all);
+      if (!target) throw new ChangeError("advisor.action.unknownWallet", { name: wallet });
+      // The amount is in the draft's wallet's currency (the base one while it has none).
+      const now = all.find((w) => w.id === record.wallet_id);
+      if (currencyOf(target) !== (now ? currencyOf(now) : base())) throw new ChangeError("advisor.action.draftCurrency");
+      moveTo = { wallet_id: target.id };
+    }
+    await updateInboxItem(record.id, { ...fields, ...moveTo });
   } else {
     const { category, pattern } = change.fields;
     await updateCategoryRule(record.id, {
@@ -198,14 +221,50 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
   }
 }
 
-/** Runs the changes in order and stops at the first failure (`PartialApplyError` says where). */
+type DraftChange = Extract<Change, { op: "approve" | "discard" }>;
+
+/**
+ * Approves (or discards) drafts in one call, the way the Inbox page does: approving runs on the server,
+ * all of them or none. A draft without a wallet is refused first, so nothing lands in a guessed one.
+ */
+async function runDrafts(changes: DraftChange[], refs: RefMap) {
+  const records = changes.map((change) => recordOf(refs, change));
+  const ids = records.map((record) => record.id);
+  if (changes[0].op === "discard") return discardInboxItems(ids);
+  const loose = records.find((record) => !record.wallet_id);
+  if (loose) throw new ChangeError("advisor.action.draftNoWallet", { name: loose.description || loose.category });
+  await approveInboxItems(ids, null);
+}
+
+/** Every pending draft whose description a category rule matches gets that rule's category. */
+async function applyRulesToInbox() {
+  const [drafts, rules] = await Promise.all([fetchInbox(), fetchCategoryRules()]);
+  const matcher = createMatcher(rules);
+  for (const draft of drafts) {
+    const category = categoryFor(matcher, draft.description);
+    if (category && category !== draft.category) await updateInboxItem(draft.id, { category });
+  }
+}
+
+/**
+ * Runs the changes in order and stops at the first failure (`PartialApplyError` says where).
+ * Approvals (or discards) next to each other go in one call, so they are made all together or not at all.
+ */
 export async function runChanges(changes: Change[], refs: RefMap, period: Period): Promise<number> {
-  for (const [done, change] of changes.entries()) {
+  let done = 0;
+  while (done < changes.length) {
+    const first = changes[done];
+    let end = done + 1;
+    if (first.op === "approve" || first.op === "discard") {
+      while (end < changes.length && changes[end].op === first.op) end++;
+    }
     try {
-      await runOne(change, refs, period);
+      if (end - done > 1) await runDrafts(changes.slice(done, end) as DraftChange[], refs);
+      else await runOne(first, refs, period);
     } catch (err) {
       throw new PartialApplyError(done, changes.length, err);
     }
+    done = end;
   }
   return changes.length;
 }
