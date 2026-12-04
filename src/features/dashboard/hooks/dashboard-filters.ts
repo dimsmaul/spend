@@ -1,5 +1,6 @@
 import type { Transaction, TransactionType } from "@/types";
 import { addMonths, periodEnd, periodOf, periodStart, type CutoffConfig } from "@/features/cutoff";
+import { baseAmount } from "@/features/currency/money";
 
 export const RANGE_PRESETS = ["period", "lastPeriod", "7d", "30d", "90d", "year", "all", "custom"] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
@@ -128,8 +129,9 @@ export function filterTransactions(transactions: Transaction[], f: DashboardFilt
     if (f.wallets.length && !f.wallets.includes(tx.wallet_id)) return false;
     if (f.categories.length && !f.categories.includes(tx.category)) return false;
     if (f.type !== "ALL" && tx.type !== f.type) return false;
-    if (f.min !== null && tx.amount < f.min) return false;
-    if (f.max !== null && tx.amount > f.max) return false;
+    // In the base currency, so one threshold works across wallets.
+    if (f.min !== null && baseAmount(tx) < f.min) return false;
+    if (f.max !== null && baseAmount(tx) > f.max) return false;
     if (q && ![tx.description, tx.category, tx.wallet_name ?? ""].some((s) => s?.toLowerCase().includes(q))) {
       return false;
     }

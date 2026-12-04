@@ -15,7 +15,7 @@ export const en: TranslationDictionary = {
     editTx: "Edit Transaction",
     deleteTx: "Delete Transaction",
     manualTitle: "Add Manual Transaction",
-    amountRp: "Amount (Rp)",
+    amountRp: "Amount ({currency})",
     amountPlaceholder: "e.g. 50000",
     openCalculator: "Open Calculator",
     descPlaceholder: "e.g. Padang rice lunch",
@@ -81,6 +81,11 @@ export const en: TranslationDictionary = {
     errNoWallet: "No wallet available. Please add a wallet before saving a transaction.",
     errSaveFailed: "Failed to save transaction: {message}",
     dbError: "Database error",
+    errors: {
+      walletCurrencyChange: "This wallet uses another currency. Delete the transaction and add it again in that wallet.",
+      noRate: "No exchange rate is saved for this currency on that date yet.",
+      toAmountRequired: "These wallets use different currencies: enter the amount received.",
+    },
   },
 };
 
@@ -99,7 +104,7 @@ export const id: TranslationDictionary = {
     editTx: "Edit Transaksi",
     deleteTx: "Hapus Transaksi",
     manualTitle: "Catat Transaksi Manual",
-    amountRp: "Nominal (Rp)",
+    amountRp: "Nominal ({currency})",
     amountPlaceholder: "Contoh: 50000",
     openCalculator: "Buka Kalkulator",
     descPlaceholder: "Misal: Makan Siang Nasi Padang",
@@ -165,5 +170,10 @@ export const id: TranslationDictionary = {
     errNoWallet: "Belum ada dompet yang tersedia. Harap tambahkan dompet terlebih dahulu sebelum menyimpan transaksi.",
     errSaveFailed: "Gagal menyimpan transaksi: {message}",
     dbError: "Kesalahan database",
+    errors: {
+      walletCurrencyChange: "Dompet ini memakai mata uang lain. Hapus transaksi lalu catat ulang di dompet tersebut.",
+      noRate: "Belum ada kurs untuk mata uang ini pada tanggal tersebut.",
+      toAmountRequired: "Kedua dompet memakai mata uang berbeda: isi jumlah yang diterima.",
+    },
   },
 };

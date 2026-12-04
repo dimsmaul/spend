@@ -53,7 +53,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <div className="text-right text-sm font-semibold">
-          <SignedAmount type={tx.type} amount={tx.amount} />
+          <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} />
         </div>
         <RowActionsMenu
           testId={`tx-actions-${tx.id}`}

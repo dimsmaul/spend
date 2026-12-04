@@ -1,4 +1,5 @@
 import { useTransactions } from "@/features/transactions";
+import { baseAmount } from "@/features/currency/money";
 import { useI18n } from "@/i18n";
 
 export function useReportsPage() {
@@ -6,8 +7,8 @@ export function useReportsPage() {
   const period = t("reports.thisMonth");
   const { data: transactions = [] } = useTransactions();
 
-  const income = transactions.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
-  const expense = transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);
+  const income = transactions.filter((t) => t.type === "INCOME").reduce((s, t) => s + baseAmount(t), 0);
+  const expense = transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + baseAmount(t), 0);
   const netSavings = Math.max(0, income - expense);
 
   // Category breakdown calculation
@@ -15,7 +16,7 @@ export function useReportsPage() {
   transactions
     .filter((t) => t.type === "EXPENSE")
     .forEach((t) => {
-      categoryMap.set(t.category, (categoryMap.get(t.category) || 0) + t.amount);
+      categoryMap.set(t.category, (categoryMap.get(t.category) || 0) + baseAmount(t));
     });
 
   const categoryBreakdown = Array.from(categoryMap.entries()).map(([name, amount]) => ({

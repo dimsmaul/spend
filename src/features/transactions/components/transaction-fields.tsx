@@ -7,6 +7,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n/useI18n";
+import { useCurrencyStore } from "@/stores/currencyStore";
 import type { Goal, Wallet } from "@/types";
 import type { EditTransactionValues } from "../validation/transaction-schemas";
 import { CategoryWalletRow } from "./category-wallet-row";
@@ -35,6 +36,9 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({ state, wal
   const isEdit = variant === "edit";
   const idp = `${variant}-tx`;
   const type = useWatch({ control: form.control, name: "type" });
+  const base = useCurrencyStore((s) => s.base);
+  // The amount is in the chosen wallet's currency.
+  const currency = wallets.find((w) => w.id === state.walletId)?.currency || base;
 
   return (
     <FieldGroup className="gap-3.5">
@@ -51,12 +55,13 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({ state, wal
         control={form.control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid} className="gap-1">
-            <FieldLabel htmlFor={`${idp}-amount`} className={labelClass}>{t("transactions.amountRp")}</FieldLabel>
+            <FieldLabel htmlFor={`${idp}-amount`} className={labelClass}>{t("transactions.amountRp", { currency })}</FieldLabel>
             <div className="flex items-center gap-2">
               <Input
                 {...field}
                 id={`${idp}-amount`}
                 type="number"
+                step="any"
                 aria-invalid={fieldState.invalid}
                 placeholder={t("transactions.amountPlaceholder")}
                 className="flex-1"

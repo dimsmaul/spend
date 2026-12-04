@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { Debt, DebtType, DebtStatus } from "../types";
 import { adjustNumeric, fail } from "@/lib/api/atomic";
+import { fetchBaseCurrency } from "@/features/currency/query/currency";
 
 const DEBT_SELECT = "*, wallets!debts_wallet_id_fkey(name)";
 
@@ -94,6 +95,13 @@ export async function updateDebt(
   return mapDebt(data);
 }
 
+/** Debts are in the base currency, so for now only a wallet in it can pay or receive them. */
+async function assertBaseWallet(walletId: string): Promise<void> {
+  const { data, error } = await supabase.from("wallets").select("currency").eq("id", walletId).maybeSingle();
+  if (error) fail(error);
+  if (data?.currency && data.currency !== (await fetchBaseCurrency())) throw new Error("debts.errors.foreignWallet");
+}
+
 /**
  * Record a (partial or full) payment. PAYABLE: wallet pays out. RECEIVABLE: wallet receives.
  * Uses compare-and-swap on remaining_amount so concurrent payments cannot overwrite each other.
@@ -115,6 +123,7 @@ export async function recordDebtPayment(params: {
     debt = data;
 
     if (!(params.walletId || debt.wallet_id)) throw new Error("debts.errors.walletRequired");
+    if (attempt === 0) await assertBaseWallet(params.walletId || debt.wallet_id);
 
     const current = Number(debt.remaining_amount);
     if (params.amount > current) throw new Error("debts.errors.exceedsRemaining");

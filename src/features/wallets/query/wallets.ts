@@ -164,35 +164,55 @@ export async function updateWalletGoals(walletId: string, goalIds: string[]): Pr
   return mapWallet(data);
 }
 
+/**
+ * Moves money between two wallets. `amount` and the fee leave the first wallet in its currency;
+ * between wallets of different currencies `toAmount` is what arrives, in the second wallet's
+ * currency (the database refuses such a transfer without it).
+ */
 export async function transferBetweenWallets(params: {
   fromWalletId: string;
   toWalletId: string;
   amount: number;
+  toAmount?: number;
   adminFee?: number;
   note?: string;
 }): Promise<void> {
   const fee = params.adminFee || 0;
   if (!(params.amount > 0)) throw new Error("wallets.errors.invalidAmount");
+  if (params.toAmount !== undefined && !(params.toAmount > 0)) throw new Error("wallets.errors.invalidAmount");
   if (params.fromWalletId === params.toWalletId) throw new Error("wallets.errors.sameWallet");
 
-  await adjustNumeric("wallets", params.fromWalletId, "balance", -(params.amount + fee));
+  // The row first: if the database refuses it, no balance has moved.
+  const { data: row, error } = await supabase
+    .from("transactions")
+    .insert({
+      wallet_id: params.fromWalletId,
+      to_wallet_id: params.toWalletId,
+      type: "TRANSFER",
+      amount: params.amount,
+      ...(params.toAmount !== undefined ? { to_amount: params.toAmount } : {}),
+      category: "Transfer Antar Dompet",
+      description: params.note || "Transfer saldo",
+      admin_fee: fee,
+      date: new Date().toISOString().split("T")[0],
+    })
+    .select("id, to_amount")
+    .single();
+  if (error) fail(error);
+  // The database keeps to_amount only between currencies; otherwise the same amount arrives.
+  const received = row.to_amount == null ? params.amount : Number(row.to_amount);
+
   try {
-    await adjustNumeric("wallets", params.toWalletId, "balance", params.amount);
+    await adjustNumeric("wallets", params.fromWalletId, "balance", -(params.amount + fee));
+    try {
+      await adjustNumeric("wallets", params.toWalletId, "balance", received);
+    } catch (err) {
+      // ponytail: best-effort rollback of the debit, not a DB transaction; use an RPC if strict atomicity is needed
+      await adjustNumeric("wallets", params.fromWalletId, "balance", params.amount + fee).catch(() => {});
+      throw err;
+    }
   } catch (err) {
-    // ponytail: best-effort rollback of the debit, not a DB transaction; use an RPC if strict atomicity is needed
-    await adjustNumeric("wallets", params.fromWalletId, "balance", params.amount + fee).catch(() => {});
+    await supabase.from("transactions").delete().eq("id", row.id);
     throw err;
   }
-
-  const { error } = await supabase.from("transactions").insert({
-    wallet_id: params.fromWalletId,
-    to_wallet_id: params.toWalletId,
-    type: "TRANSFER",
-    amount: params.amount,
-    category: "Transfer Antar Dompet",
-    description: params.note || "Transfer saldo",
-    admin_fee: fee,
-    date: new Date().toISOString().split("T")[0],
-  });
-  if (error) fail(error);
 }

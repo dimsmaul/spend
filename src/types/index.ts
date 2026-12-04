@@ -12,6 +12,10 @@ export interface Transaction {
   receipt_url?: string | null;
   goal_id?: string | null;
   goal_name?: string | null;
+  /** The wallet's currency; `amount` is in it. Missing on rows saved before multi-currency. */
+  currency?: string;
+  /** The amount in the base currency (set by the database): what totals add up. */
+  base_amount?: number;
 }
 
 export interface UpdateWalletGoalsParams {

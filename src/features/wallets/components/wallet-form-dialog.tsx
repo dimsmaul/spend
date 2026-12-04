@@ -1,5 +1,5 @@
 import React from "react";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ interface WalletFormDialogProps {
 export const WalletFormDialog: React.FC<WalletFormDialogProps> = ({ state }) => {
   const { t } = useI18n();
   const { form, onSubmit, editing } = state;
+  const currency = useWatch({ control: form.control, name: "currency" }) || state.base;
 
   return (
     <Dialog open={state.isOpen} onOpenChange={state.setOpen}>
@@ -106,17 +107,47 @@ export const WalletFormDialog: React.FC<WalletFormDialogProps> = ({ state }) => 
             />
 
             <Controller
+              name="currency"
+              control={form.control}
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel htmlFor="wallet-currency">{t("wallets.form.currency")}</FieldLabel>
+                  <Select
+                    value={field.value || state.base}
+                    disabled={!!editing}
+                    onValueChange={(val) => val && field.onChange(val)}
+                  >
+                    <SelectTrigger id="wallet-currency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-56">
+                      {state.currencyOptions.map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {editing && <p className="text-xs text-muted-foreground">{t("wallets.form.currencyFixed")}</p>}
+                </Field>
+              )}
+            />
+
+            <Controller
               name="balance"
               control={form.control}
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="wallet-balance">
-                    {editing ? t("wallets.form.currentBalance") : t("wallets.form.initialBalance")}
+                    {editing
+                      ? t("wallets.form.currentBalance", { currency })
+                      : t("wallets.form.initialBalance", { currency })}
                   </FieldLabel>
                   <Input
                     {...field}
                     id="wallet-balance"
                     type="number"
+                    step="any"
                     aria-invalid={fieldState.invalid}
                     placeholder="0"
                     autoComplete="off"

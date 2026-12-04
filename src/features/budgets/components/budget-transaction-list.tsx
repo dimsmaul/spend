@@ -49,7 +49,7 @@ export const BudgetTransactionList: React.FC<BudgetTransactionListProps> = ({ tr
               </div>
 
               <div className="text-right">
-                <SignedAmount type={tx.type} amount={tx.amount} className="text-sm font-semibold" />
+                <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} className="text-sm font-semibold" />
               </div>
             </div>
           ))}

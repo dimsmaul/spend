@@ -39,6 +39,9 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
     if (bank !== "bca") return setPdfResult({ ok: false, message: t("inbox.pdfErrors.bcaOnly") });
     // Never guess the wallet: a month of rows in the wrong one is hard to undo.
     if (!walletId) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
+    // A BCA statement is in rupiah; in a wallet of another currency every amount would be wrong.
+    const currency = wallets.find((w) => w.id === walletId)?.currency;
+    if (currency && currency !== "IDR") return setPdfResult({ ok: false, message: t("inbox.pdfErrors.rupiahWallet") });
     await run(async () => {
       try {
         const statement = parseBcaStatement(await readPdfText(file));

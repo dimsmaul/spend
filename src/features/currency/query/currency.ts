@@ -33,3 +33,11 @@ export async function saveBaseCurrency(base: string): Promise<string> {
   if (wErr) fail(wErr);
   return base;
 }
+
+/** Today's rate of every currency that has one: base-currency units per one unit. */
+export async function fetchLatestRates(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from("latest_exchange_rates").select("currency, rate");
+  // ponytail: no view before multi-currency.sql is applied; then only the base currency exists
+  if (error) return {};
+  return Object.fromEntries((data || []).map((r: any) => [r.currency, Number(r.rate)]));
+}

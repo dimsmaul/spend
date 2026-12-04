@@ -4,6 +4,7 @@
 import type { Budget } from '@/features/budgets/types';
 import type { Debt } from '@/features/debts/types';
 import type { RecurringRule } from '@/features/recurring/types';
+import { baseAmount } from '@/features/currency/money';
 import type { Goal, Transaction, Wallet } from '@/types';
 
 import type { MentionKind } from './mentions';
@@ -18,6 +19,8 @@ export interface ContextData {
   goals?: Goal[];
   debts?: Debt[];
   recurring?: RecurringRule[];
+  /** The base currency; IDR when not given. */
+  currency?: string;
 }
 
 export interface Period {
@@ -60,13 +63,18 @@ function addRef(refs: RefMap | undefined, kind: RefKind, record: { id: string })
   return '-';
 }
 
-function transactionSection(all: Transaction[], period: Period, wallets: Wallet[], refs?: RefMap) {
+/** An amount, with its currency only when it is not the base one ("12.5 USD"). */
+const money = (amount: number, currency: string | undefined, base: string) =>
+  currency && currency !== base ? `${amount} ${currency}` : amount;
+
+function transactionSection(all: Transaction[], period: Period, wallets: Wallet[], base: string, refs?: RefMap) {
   const list = all.filter((tx) => tx.date >= period.start && tx.date <= period.end);
+  // Totals are in the base currency.
   const of = (type: Transaction['type']) =>
-    sum(list.filter((tx) => tx.type === type).map((tx) => tx.amount));
+    sum(list.filter((tx) => tx.type === type).map(baseAmount));
   const byCategory = new Map<string, number>();
   for (const tx of list.filter((t) => t.type === 'EXPENSE')) {
-    byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + tx.amount);
+    byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + baseAmount(tx));
   }
   // Totals are worked out here, so the model does not have to add up the rows itself.
   const totals = [
@@ -87,7 +95,7 @@ function transactionSection(all: Transaction[], period: Period, wallets: Wallet[
         tx.type === 'TRANSFER' ? '-' : addRef(refs, 'transaction', tx),
         tx.date,
         tx.type,
-        tx.amount,
+        money(tx.amount, tx.currency, base),
         tx.category,
         tx.description,
         walletName(tx),
@@ -97,7 +105,7 @@ function transactionSection(all: Transaction[], period: Period, wallets: Wallet[
 }
 
 /** Opens every data block, so dates without a year can be placed. */
-export const todayLine = (today: string) => `Today: ${today}. Currency: IDR.`;
+export const todayLine = (today: string, currency = 'IDR') => `Today: ${today}. Currency: ${currency}.`;
 
 export function buildContext(
   kinds: MentionKind[],
@@ -108,8 +116,9 @@ export function buildContext(
   refs?: RefMap,
 ): string {
   if (kinds.length === 0) return '';
+  const base = data.currency ?? 'IDR';
   const builders: Record<MentionKind, () => string> = {
-    transactions: () => transactionSection(data.transactions ?? [], period, data.wallets ?? [], refs),
+    transactions: () => transactionSection(data.transactions ?? [], period, data.wallets ?? [], base, refs),
     budgets: () =>
       section(
         `Budgets of month ${period.label} (${period.start} to ${period.end})`,
@@ -122,7 +131,7 @@ export function buildContext(
       section(
         'Wallets (current balances)',
         'ref | name | type | balance',
-        (data.wallets ?? []).map((w) => line(addRef(refs, 'wallet', w), w.name, w.type, w.balance)),
+        (data.wallets ?? []).map((w) => line(addRef(refs, 'wallet', w), w.name, w.type, money(w.balance, w.currency, base))),
       ),
     goals: () =>
       section(
@@ -149,5 +158,5 @@ export function buildContext(
           .map((r) => line(r.name, r.type, r.amount, r.interval, r.next_due_date, r.category)),
       ),
   };
-  return [todayLine(today), ...kinds.map((kind) => builders[kind]())].join('\n\n');
+  return [todayLine(today, base), ...kinds.map((kind) => builders[kind]())].join('\n\n');
 }

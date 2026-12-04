@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useWallets } from "@/features/wallets";
+import { useInBase } from "@/features/currency";
 import { useI18n } from "@/i18n/useI18n";
 import { useRecurringRules, useToggleRecurring, useDeleteRecurring } from "../query/queries";
 import type { RecurringRule } from "../types";
@@ -28,8 +29,13 @@ export function useRecurringPage() {
   const confirm = useConfirm();
 
   const activeRules = rules.filter((r) => !r.is_paused);
+  // In the base currency, at today's rate for rules of wallets in another currency.
+  const inBase = useInBase();
+  const currencyOf = (r: RecurringRule) => wallets.find((w) => w.id === r.wallet_id)?.currency;
   const totalMonthlyCommitment = Math.round(
-    activeRules.filter((r) => r.type !== "INCOME").reduce((sum, r) => sum + monthlyAmount(r.amount, r.interval), 0)
+    activeRules
+      .filter((r) => r.type !== "INCOME")
+      .reduce((sum, r) => sum + monthlyAmount(inBase.balance({ balance: r.amount, currency: currencyOf(r) }), r.interval), 0)
   );
 
   // Active rules whose wallet is gone/archived cannot run; tell the user which ones.

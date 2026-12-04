@@ -52,6 +52,7 @@ export const RecurringPage: React.FC = () => {
           <RecurringRuleCard
             key={r.id}
             rule={r}
+            currency={page.wallets.find((w) => w.id === r.wallet_id)?.currency}
             toggleDisabled={page.isToggling}
             deleteDisabled={page.deletingId === r.id}
             onToggle={page.toggleActive}

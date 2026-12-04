@@ -4,6 +4,7 @@ import type { CreateTransactionParams, UpdateTransactionParams } from "../types"
 import { adjustNumeric, fail } from "@/lib/api/atomic";
 import { fetchCutoff } from "@/features/cutoff/query/cutoff";
 import { DEFAULT_CUTOFF, periodOf } from "@/features/cutoff/query/cutoff-math";
+import { baseAmount } from "@/features/currency/money";
 
 export type { CreateTransactionParams, UpdateTransactionParams };
 
@@ -124,6 +125,8 @@ function mapTransaction(t: any): Transaction {
     receipt_url: t.receipt_url,
     goal_id: t.goal_id || null,
     goal_name: t.goals?.name || null,
+    currency: t.currency || undefined,
+    base_amount: t.base_amount == null ? undefined : Number(t.base_amount),
   };
 }
 
@@ -188,8 +191,6 @@ export async function createTransaction(tx: CreateTransactionParams): Promise<Tr
   const dateStr = tx.date || new Date().toISOString().split("T")[0];
   const normalizedGoalId =
     tx.type === "EXPENSE" && tx.goal_id && tx.goal_id.trim() !== "" && tx.goal_id !== "none" ? tx.goal_id : null;
-  const contribution = calculateGoalContribution(tx.type, tx.amount, normalizedGoalId);
-
   const { data, error } = await supabase
     .from("transactions")
     .insert({
@@ -208,6 +209,10 @@ export async function createTransaction(tx: CreateTransactionParams): Promise<Tr
     .single();
 
   if (error) fail(error);
+  // The wallet moves by the amount (its own currency); goals and budgets by the base amount the
+  // database worked out.
+  const base = baseAmount(mapTransaction(data));
+  const contribution = calculateGoalContribution(tx.type, base, normalizedGoalId);
 
   // Apply side effects; if one fails, undo the ones already applied and remove the row.
   const undo: Array<() => Promise<unknown>> = [];
@@ -222,7 +227,7 @@ export async function createTransaction(tx: CreateTransactionParams): Promise<Tr
       undo.push(() => adjustGoalAmount(normalizedGoalId, -contribution));
     }
     if (tx.type === "EXPENSE") {
-      await adjustBudgetSpent(tx.category, dateStr, tx.amount);
+      await adjustBudgetSpent(tx.category, dateStr, base);
     }
   } catch (err) {
     for (const u of undo.reverse()) await u().catch(() => {});
@@ -245,6 +250,7 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
 
   const oldType = existing.type;
   const oldAmount = existing.amount;
+  const oldBase = baseAmount(existing);
   const oldGoalId = existing.goal_id || null;
   const oldWalletId = existing.wallet_id;
 
@@ -275,15 +281,16 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
     .select(TX_SELECT)
     .single();
   if (updateErr) fail(updateErr);
+  const newBase = baseAmount(mapTransaction(updated));
 
-  // 2. Goal attribution deltas
+  // 2. Goal attribution deltas, in the base currency
   const goalDeltas = calculateGoalAttributionDeltas({
     oldGoalId,
     oldType,
-    oldAmount,
+    oldAmount: oldBase,
     newGoalId,
     newType,
-    newAmount,
+    newAmount: newBase,
   });
   for (const [gId, delta] of Object.entries(goalDeltas)) {
     await adjustGoalAmount(gId, delta, { allowMissing: true });
@@ -307,11 +314,11 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
     }
   }
 
-  // 4. Budget spend: reverse the old expense, apply the new one (amount, category, month, type may change)
-  const oldBudget = budgetImpact({ type: oldType, amount: oldAmount, category: existing.category, date: existing.date });
+  // 4. Budget spend in the base currency: reverse the old expense, apply the new one (amount, category, month, type may change)
+  const oldBudget = budgetImpact({ type: oldType, amount: oldBase, category: existing.category, date: existing.date });
   const newBudget = budgetImpact({
     type: newType,
-    amount: newAmount,
+    amount: newBase,
     category: params.category ?? existing.category,
     date: params.date ?? existing.date,
   });
@@ -343,12 +350,12 @@ export async function deleteTransaction(id: string): Promise<void> {
 
   // Reverse goal attribution, wallet balance and budget spend.
   if (existing.goal_id) {
-    const oldContribution = calculateGoalContribution(existing.type, existing.amount, existing.goal_id);
+    const oldContribution = calculateGoalContribution(existing.type, baseAmount(existing), existing.goal_id);
     await adjustGoalAmount(existing.goal_id, -oldContribution, { allowMissing: true });
   }
   if (existing.wallet_id) {
     await adjustWalletBalance(existing.wallet_id, -walletImpact(existing.type, existing.amount));
   }
-  const oldBudget = budgetImpact(existing);
+  const oldBudget = budgetImpact({ ...existing, amount: baseAmount(existing) });
   if (oldBudget) await adjustBudgetSpent(oldBudget.category, oldBudget.date, -oldBudget.amount);
 }

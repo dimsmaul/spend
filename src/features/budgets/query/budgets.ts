@@ -39,7 +39,8 @@ async function setLinks(budgetId: string, categoryIds: string[]): Promise<void> 
 
 /**
  * What each budget has really spent, calculated from the transactions on every read: the EXPENSE
- * transactions of the budget's period (cut-off aware) whose category is one of the budget's categories.
+ * transactions of the budget's period (cut-off aware) whose category is one of the budget's categories,
+ * in the base currency.
  * Reading it live means imports, edits, category changes and cut-off changes can never leave it stale.
  */
 async function computeSpent(budgets: Array<{ id: string; period: string }>): Promise<Map<string, number>> {
@@ -58,7 +59,7 @@ async function computeSpent(budgets: Array<{ id: string; period: string }>): Pro
 
   const { data: txs, error: tErr } = await supabase
     .from("transactions")
-    .select("amount, date, category")
+    .select("amount, base_amount, date, category")
     .eq("type", "EXPENSE")
     .in("category", names);
   if (tErr) fail(tErr);
@@ -71,7 +72,7 @@ async function computeSpent(budgets: Array<{ id: string; period: string }>): Pro
       b.id,
       withPeriod
         .filter((t) => t.period === b.period && covered.has(t.category))
-        .reduce((sum, t) => sum + Number(t.amount), 0)
+        .reduce((sum, t) => sum + Number(t.base_amount ?? t.amount), 0)
     );
   }
   return spent;

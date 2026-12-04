@@ -39,7 +39,7 @@ export const WalletDetailPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{t("wallets.detail.heading")}</h1>
             <p className="text-sm text-muted-foreground">
-              {t("wallets.detail.subtitle", { type: wallet.type, balance: formatCurrency(wallet.balance) })}
+              {t("wallets.detail.subtitle", { type: wallet.type, balance: formatCurrency(wallet.balance, wallet.currency) })}
             </p>
           </div>
         </div>

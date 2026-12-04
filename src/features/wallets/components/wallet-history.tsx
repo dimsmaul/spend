@@ -48,7 +48,7 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) =>
               </div>
 
               <div className="text-right">
-                <SignedAmount type={tx.type} amount={tx.amount} className="text-sm font-semibold" />
+                <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} className="text-sm font-semibold" />
               </div>
             </div>
           ))}
