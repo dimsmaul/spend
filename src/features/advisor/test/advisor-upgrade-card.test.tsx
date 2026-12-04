@@ -126,7 +126,7 @@ test("a bulk edit the database refuses keeps nothing and stays on the card", asy
   await ask("tag rides");
   await waitFor(() => expect(screen.getByText("2 transactions match; 2 will change:")).toBeDefined());
   await confirm();
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("db down"));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Nothing was changed: db down"));
   expect(saved.mock.calls.some(([m]) => m.text.startsWith("Changed"))).toBe(false);
   expect(screen.getByRole("button", { name: "Confirm" })).toBeDefined();
 });
@@ -137,10 +137,11 @@ test("a bulk edit says so when the database function is not deployed yet", async
   await ask("tag rides");
   await waitFor(() => expect(screen.getByText("1 transactions match; 1 will change:")).toBeDefined());
   await confirm();
-  await waitFor(() => expect(screen.getByRole("alert")).toBeDefined());
-  const shown = screen.getByRole("alert").textContent ?? "";
-  expect(shown).not.toContain("transactions.bulk.errors.notDeployed");
-  expect(shown).not.toContain("Could not find the function");
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Nothing was changed: Bulk edit is not set up on the server yet (bulk_edit_transactions function).",
+    ),
+  );
 });
 
 test("turning moves into transfers merges a row with its other half and converts the rest", async () => {

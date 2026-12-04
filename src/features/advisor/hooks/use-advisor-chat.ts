@@ -253,7 +253,7 @@ export function useAdvisorChat() {
       const result = await applyBulkEdit(plan);
       if (result.error) {
         // One database call: a failure keeps nothing (a missing function says it is not deployed).
-        setApplyError(t("transactions.bulk.failedUpdate", { error: t(result.error.message) }));
+        setApplyError(t("transactions.bulk.failed", { error: t(result.error.message) }));
         return;
       }
       setOffer(null);
