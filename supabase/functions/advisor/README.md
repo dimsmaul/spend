@@ -56,7 +56,7 @@ converting a row to a transfer and back (`"op":"convert"`), recurring schedules 
 `"op":"recur"`, `"op":"pause"`, `"op":"resume"`), category rules (`"kind":"rule"`, edit by `k…` ref) and
 bulk edits (a `<bulk>` block with a filter and what to set, including turning rows into transfers) and
 Inbox drafts (edit by `i…` ref, `"op":"approve"`, `"op":"discard"`, `{"op":"rules","kind":"inbox"}`). The app shows each of these on a card and
-runs it only after Confirm. Apps that do not send `version: 2` get the earlier instructions unchanged.
+runs it only after Confirm, except a draft edit, which runs at once like other edits. Apps that do not send `version: 2` get the earlier instructions unchanged.
 
 ## What this does not cover
 
