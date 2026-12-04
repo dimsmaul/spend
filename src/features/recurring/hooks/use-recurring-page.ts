@@ -29,13 +29,18 @@ export function useRecurringPage() {
 
   const activeRules = rules.filter((r) => !r.is_paused);
   const totalMonthlyCommitment = Math.round(
-    activeRules.filter((r) => r.type !== "INCOME").reduce((sum, r) => sum + monthlyAmount(r.amount, r.interval), 0)
+    activeRules.filter((r) => r.type !== "INCOME" && r.type !== "TRANSFER").reduce((sum, r) => sum + monthlyAmount(r.amount, r.interval), 0)
   );
 
   // Active rules whose wallet is gone/archived cannot run; tell the user which ones.
   const rulesWithoutWallet = walletsLoading
     ? []
-    : activeRules.filter((r) => !r.wallet_id || !wallets.some((w) => w.id === r.wallet_id));
+    : activeRules.filter(
+        (r) =>
+          !r.wallet_id ||
+          !wallets.some((w) => w.id === r.wallet_id) ||
+          (r.type === "TRANSFER" && !wallets.some((w) => w.id === r.to_wallet_id))
+      );
 
   // is_paused flips: an active rule (is_paused=false) becomes paused (true) and vice versa.
   const toggleActive = (rule: RecurringRule) =>

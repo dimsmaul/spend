@@ -1,5 +1,5 @@
 import React from "react";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TransactionTypeToggle } from "@/components/transaction-type-toggle";
@@ -20,6 +20,7 @@ export const RecurringFormDialog: React.FC<RecurringFormDialogProps> = ({ state 
   const { t } = useI18n();
   const { form, onSubmit, wallets, editing } = state;
   const { data: categories = [] } = useCategories();
+  const type = useWatch({ control: form.control, name: "type" });
 
   return (
     <Dialog open={state.isOpen} onOpenChange={state.setOpen}>
@@ -33,7 +34,7 @@ export const RecurringFormDialog: React.FC<RecurringFormDialogProps> = ({ state 
               name="type"
               control={form.control}
               render={({ field }) => (
-                <TransactionTypeToggle value={field.value} onChange={field.onChange} />
+                <TransactionTypeToggle value={field.value} onChange={field.onChange} withTransfer />
               )}
             />
 
@@ -147,6 +148,51 @@ export const RecurringFormDialog: React.FC<RecurringFormDialogProps> = ({ state 
                 )}
               />
             </div>
+
+            {type === "TRANSFER" && (
+              <div className="grid grid-cols-2 gap-3">
+                <Controller
+                  name="to_wallet_id"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="recurring-to-wallet">{t("recurring.toWallet")}</FieldLabel>
+                      <Select value={field.value} onValueChange={(val) => val && field.onChange(val)}>
+                        <SelectTrigger id="recurring-to-wallet">
+                          <SelectValue placeholder={t("recurring.pickToWallet")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {wallets.map((w) => (
+                            <SelectItem key={w.id} value={w.id}>
+                              {w.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                    </Field>
+                  )}
+                />
+                <Controller
+                  name="admin_fee"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="recurring-admin-fee">{t("recurring.adminFee")}</FieldLabel>
+                      <Input
+                        {...field}
+                        id="recurring-admin-fee"
+                        type="number"
+                        min="0"
+                        aria-invalid={fieldState.invalid}
+                        autoComplete="off"
+                      />
+                      {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                    </Field>
+                  )}
+                />
+              </div>
+            )}
 
             <Controller
               name="next_due_date"
