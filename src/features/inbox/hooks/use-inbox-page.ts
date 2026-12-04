@@ -3,6 +3,7 @@ import { useWallets } from "@/features/wallets";
 import { useI18n } from "@/i18n";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { usePagination } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 import {
   useInbox,
   useApproveInboxItem,
@@ -14,7 +15,17 @@ import type { InboxItem } from "../types";
 
 export function useInboxPage() {
   const { t } = useI18n();
-  const { data: inboxItems = [], isError: loadError, isLoading } = useInbox();
+  const { data: allItems = [], isError: loadError, isLoading } = useInbox();
+  // Everything below (approve all, selection, paging) works on the drafts the filters show, never hidden ones.
+  const filters = useUrlFilters({ q: "", type: "ALL", source: "ALL", wallet: [] as string[] });
+  const f = filters.values;
+  const inboxItems = allItems.filter(
+    (i) =>
+      matchesQuery(f.q, i.description, i.category, i.wallet_name) &&
+      (f.type === "ALL" || i.type === f.type) &&
+      (f.source === "ALL" || i.source === f.source) &&
+      (!f.wallet.length || (!!i.wallet_id && f.wallet.includes(i.wallet_id))),
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const flight = useSingleFlight();
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
@@ -80,10 +91,12 @@ export function useInboxPage() {
     await run(() => discardManyMutation.mutateAsync(selectedItems.map((i) => i.id)).finally(clearSelection), "selected");
   };
 
-  const pagination = usePagination(inboxItems);
+  const pagination = usePagination(inboxItems, undefined, filters.key);
 
   return {
     inboxItems,
+    totalCount: allItems.length,
+    filters,
     pagination,
     isLoading,
     wallets,

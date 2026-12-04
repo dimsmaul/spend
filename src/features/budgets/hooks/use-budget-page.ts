@@ -5,14 +5,19 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useBudgets, useDeleteBudget } from "../query/queries";
 import { errorText } from "./budget-utils";
 import { useConfirm } from "@/components/confirm-provider";
-import { useCurrentPeriod } from "@/features/cutoff";
+import { addMonths, useCurrentPeriod } from "@/features/cutoff";
 import { usePagination } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 
 export function useBudgetPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const currentPeriod = useCurrentPeriod();
-  const { data: budgetsData = [], isError: loadError, isLoading } = useBudgets(currentPeriod);
+  const filters = useUrlFilters({ period: "", q: "", status: "ALL" });
+  // The picker offers this budget period and the 11 before it; empty = this one.
+  const periods = Array.from({ length: 12 }, (_, i) => addMonths(currentPeriod, -i));
+  const period = filters.values.period || currentPeriod;
+  const { data: budgetsData = [], isError: loadError, isLoading } = useBudgets(period);
   const deleteBudgetMutation = useDeleteBudget();
   const run = useSingleFlight();
   const confirm = useConfirm();
@@ -50,11 +55,22 @@ export function useBudgetPage() {
     }, id);
   };
 
-  const pagination = usePagination(budgets);
+  const { q, status } = filters.values;
+  const shown = budgets.filter((b) => {
+    const pct = b.target > 0 ? (b.spent / b.target) * 100 : 0;
+    const state = pct > 100 ? "over" : pct >= 80 ? "near" : "ok";
+    return matchesQuery(q, b.category) && (status === "ALL" || status === state);
+  });
+
+  const pagination = usePagination(shown, undefined, filters.key);
 
   return {
     currentPeriod,
-    budgets,
+    period,
+    periods,
+    filters,
+    budgets: shown,
+    hasBudgets: budgets.length > 0,
     pagination,
     isLoading,
     loadError,

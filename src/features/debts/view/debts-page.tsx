@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/useI18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
+import { EmptyList, FilterBar, SearchFilter, WalletFilter } from "@/components/filters";
 import { useDebtsPage } from "../hooks/use-debts-page";
 import { useCreateDebtForm } from "../hooks/use-create-debt-form";
 import { useEditDebtForm } from "../hooks/use-edit-debt-form";
@@ -45,13 +46,23 @@ export const DebtsPage: React.FC = () => {
       <DebtSummary totalOwedToMe={page.totalOwedToMe} totalOwedByMe={page.totalOwedByMe} />
 
       <DebtTabs active={page.activeTab} onChange={page.setActiveTab} />
+      <FilterBar active={page.filters.active} onClear={page.filters.clear}>
+        <SearchFilter
+          value={page.filters.values.q}
+          onChange={(q) => page.filters.set({ q })}
+          placeholder={t("filters.searchDebts")}
+        />
+        <WalletFilter
+          wallets={page.wallets}
+          selected={page.filters.values.wallet}
+          onChange={(wallet) => page.filters.set({ wallet })}
+        />
+      </FilterBar>
 
       <div className="space-y-3">
         {page.isLoading && <RowsSkeleton count={4} />}
         {!page.isLoading && page.filteredDebts.length === 0 && !page.loadError && (
-          <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-            {t("debts.empty")}
-          </div>
+          <EmptyList filtered={page.hasDebts && page.filters.active > 0} emptyText={t("debts.empty")} />
         )}
         {page.pagination.pageItems.map((d) => (
           <DebtCard

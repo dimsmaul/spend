@@ -6,7 +6,7 @@ import { CalculatorModal } from "@/components/calculator/CalculatorModal";
 import { useI18n } from "@/i18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { useTransactionsPage } from "../hooks/use-transactions-page";
-import { TransactionToolbar } from "../components/transaction-toolbar";
+import { TransactionFilterBar } from "../components/transaction-filter-bar";
 import { TransactionViewSwitch } from "../components/transaction-view-switch";
 import { TransactionList } from "../components/transaction-list";
 import { CreateTransactionDialog } from "../components/create-transaction-dialog";
@@ -41,15 +41,22 @@ export const TransactionsPage: React.FC = () => {
         </div>
       </div>
 
-      <TransactionToolbar
-        viewMode={page.viewMode}
-        filter={page.filter}
-        onFilterChange={page.setFilter}
+      <TransactionFilterBar
+        filters={page.txFilters.filters}
+        onChange={page.txFilters.setFilters}
+        onClear={page.txFilters.clearFilters}
+        activeCount={page.txFilters.activeFilters}
+        wallets={page.wallets}
+        categoryOptions={page.categoryOptions}
+        showRange={page.viewMode === "list"}
       />
 
       {/* Main View: Calendar or Transaction List */}
       {page.viewMode === "calendar" ? (
-        <FinancialCalendar transactions={page.transactions} />
+        <>
+          <div className="text-xs font-medium text-muted-foreground">{t("transactions.calendarTitle")}</div>
+          <FinancialCalendar transactions={page.filteredTransactions} />
+        </>
       ) : (
         <>
           <TransactionList

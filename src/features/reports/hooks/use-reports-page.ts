@@ -1,22 +1,22 @@
-import { useTransactions } from "@/features/transactions";
+import type { Transaction } from "@/types";
+import { DEFAULT_CUTOFF, periodOf, useCurrentPeriod, useCutoff } from "@/features/cutoff";
 import { useI18n } from "@/i18n";
 
-export function useReportsPage() {
+/** Cash flow and category breakdown of the current budget period, from the (filtered) transactions given. */
+export function useReportsPage(transactions: Transaction[]) {
   const { t } = useI18n();
   const period = t("reports.thisMonth");
-  const { data: transactions = [] } = useTransactions();
+  const { data: cutoff } = useCutoff();
+  const current = useCurrentPeriod();
+  const thisPeriod = transactions.filter((tx) => periodOf(tx.date.slice(0, 10), cutoff ?? DEFAULT_CUTOFF) === current);
 
-  const income = transactions.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
-  const expense = transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);
-  const netSavings = Math.max(0, income - expense);
+  const income = thisPeriod.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
+  const expense = thisPeriod.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);
 
-  // Category breakdown calculation
   const categoryMap = new Map<string, number>();
-  transactions
+  thisPeriod
     .filter((t) => t.type === "EXPENSE")
-    .forEach((t) => {
-      categoryMap.set(t.category, (categoryMap.get(t.category) || 0) + t.amount);
-    });
+    .forEach((t) => categoryMap.set(t.category, (categoryMap.get(t.category) || 0) + t.amount));
 
   const categoryBreakdown = Array.from(categoryMap.entries()).map(([name, amount]) => ({
     name,
@@ -24,11 +24,5 @@ export function useReportsPage() {
     pct: expense > 0 ? Math.round((amount / expense) * 100) : 0,
   }));
 
-  const cashflow = {
-    income: income || 18500000,
-    expense: expense || 4850000,
-    netSavings: netSavings || 10150000,
-  };
-
-  return { period, categoryBreakdown, cashflow };
+  return { period, categoryBreakdown, cashflow: { income, expense, netSavings: Math.max(0, income - expense) } };
 }

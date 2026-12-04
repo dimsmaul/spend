@@ -9,6 +9,7 @@ import { runRecurringAndRefresh } from "./use-recurring-runner";
 import { monthlyAmount, errorText } from "./recurring-utils";
 import { useConfirm } from "@/components/confirm-provider";
 import { usePagination } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 
 export function useRecurringPage() {
   const { t } = useI18n();
@@ -59,10 +60,23 @@ export function useRecurringPage() {
       }
     }, `delete:${rule.id}`);
 
-  const pagination = usePagination(rules);
+  const filters = useUrlFilters({ q: "", type: "ALL", status: "ALL", interval: "ALL", wallet: [] as string[] });
+  const f = filters.values;
+  const shownRules = rules.filter(
+    (r) =>
+      matchesQuery(f.q, r.name, r.category, r.wallet_name) &&
+      (f.type === "ALL" || r.type === f.type) &&
+      (f.status === "ALL" || (f.status === "paused") === r.is_paused) &&
+      (f.interval === "ALL" || r.interval === f.interval) &&
+      (!f.wallet.length || (!!r.wallet_id && f.wallet.includes(r.wallet_id))),
+  );
+
+  const pagination = usePagination(shownRules, undefined, filters.key);
 
   return {
-    rules,
+    rules: shownRules,
+    hasRules: rules.length > 0,
+    filters,
     pagination,
     isLoading,
     wallets,

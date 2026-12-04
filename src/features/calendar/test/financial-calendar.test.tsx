@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, spyOn } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { CalendarPage } from "@/features/calendar";
 import { FinancialCalendar, CalendarSidebar, DayBreakdownDialog } from "@/features/calendar";
 import {
@@ -464,7 +465,9 @@ describe("Suite 5: Route & Navigation Integration (R4 & 5-Tab Invariant)", () =>
     try {
       render(
         <QueryClientProvider client={queryClient}>
-          <CalendarPage />
+          <MemoryRouter>
+            <CalendarPage />
+          </MemoryRouter>
         </QueryClientProvider>
       );
 

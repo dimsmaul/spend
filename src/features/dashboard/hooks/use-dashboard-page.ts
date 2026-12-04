@@ -1,29 +1,12 @@
-import { useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useWallets } from "@/features/wallets";
-import { useTransactions } from "@/features/transactions";
+import { useTransactions, useTransactionFilters, filterTransactions, categoryOptions, DEFAULT_FILTERS } from "@/features/transactions";
 import { useBudgets } from "@/features/budgets";
 import { useCategories } from "@/features/categories";
 import { useDebts } from "@/features/debts";
-import { useCutoff, useCurrentPeriod, DEFAULT_CUTOFF, todayLocal } from "@/features/cutoff";
-import {
-  activeFilterCount,
-  filterTransactions,
-  readFilters,
-  resolveRange,
-  writeFilters,
-  type DashboardFilters,
-} from "./dashboard-filters";
+import { useCurrentPeriod } from "@/features/cutoff";
 
 export function useDashboardPage() {
-  const [params, setParams] = useSearchParams();
-  const filters = useMemo(() => readFilters(params), [params]);
-  const setFilters = (patch: Partial<DashboardFilters>) =>
-    setParams(writeFilters({ ...filters, ...patch }), { replace: true });
-  const clearFilters = () => setParams(new URLSearchParams(), { replace: true });
-
-  const { data: cutoff } = useCutoff();
-  const range = resolveRange(filters, cutoff ?? DEFAULT_CUTOFF, todayLocal());
+  const { filters, range, setFilters, clearFilters, activeFilters } = useTransactionFilters(DEFAULT_FILTERS);
   const currentPeriod = useCurrentPeriod();
 
   const { data: wallets = [], isError: walletsError } = useWallets();
@@ -60,20 +43,16 @@ export function useDashboardPage() {
   const spentBudget = shownBudgets.reduce((acc, b) => acc + b.spent_amount, 0);
   const budgetPercentage = targetBudget > 0 ? Math.round((spentBudget / targetBudget) * 100) : 0;
 
-  // Filter choices: every category used in a transaction or set up in Categories.
-  const categoryOptions = [...new Set([...transactions.map((t) => t.category), ...categories.map((c) => c.name)])]
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b));
 
   return {
     loadError,
     filters,
     setFilters,
     clearFilters,
-    activeFilters: activeFilterCount(filters),
+    activeFilters,
     range,
     wallets,
-    categoryOptions,
+    categoryOptions: categoryOptions(transactions, categories.map((c) => c.name)),
     walletFiltered: filters.wallets.length > 0,
     shownWalletCount: shownWallets.length,
     totalCash,

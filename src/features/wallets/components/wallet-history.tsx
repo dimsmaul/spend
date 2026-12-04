@@ -3,12 +3,15 @@ import { ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { useI18n } from "@/i18n/useI18n";
 import type { Transaction } from "@/types";
 import { SignedAmount } from "@/components/signed-amount";
+import { EmptyList } from "@/components/filters";
 
 interface WalletHistoryProps {
   transactions: Transaction[];
+  /** The wallet has transactions, the filters hide them all. */
+  filtered?: boolean;
 }
 
-export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) => {
+export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, filtered = false }) => {
   const { t } = useI18n();
 
   return (
@@ -16,9 +19,7 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) =>
       <h2 className="text-lg font-semibold">{t("wallets.detail.history", { count: transactions.length })}</h2>
 
       {transactions.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
-          {t("wallets.detail.noTransactions")}
-        </div>
+        <EmptyList filtered={filtered} emptyText={t("wallets.detail.noTransactions")} />
       ) : (
         <div className="divide-y divide-border rounded-lg border bg-card">
           {transactions.map((tx) => (

@@ -25,5 +25,4 @@ export interface UpdateTransactionParams {
   goal_id?: string | null;
 }
 
-export type TransactionFilter = "ALL" | "EXPENSE" | "INCOME";
 export type TransactionViewMode = "list" | "calendar";

@@ -1,13 +1,13 @@
 import { useBudgets } from "@/features/budgets";
 import { DEFAULT_CUTOFF, periodOf, todayLocal } from "@/features/cutoff/query/cutoff-math";
 import { useCutoff, useCurrentPeriod } from "@/features/cutoff/query/queries";
-import { useTransactions } from "@/features/transactions";
+import type { Transaction } from "@/types";
 import { useI18n } from "@/i18n";
 import { categoryTrend, expensesBy, foldSlices, lastPeriods, monthlyFlow, spendingPace } from "./report-series";
 
-export function useReportCharts() {
+/** The report charts, drawn from the (filtered) transactions given. */
+export function useReportCharts(transactions: Transaction[], categories: string[] = []) {
   const { t } = useI18n();
-  const { data: transactions = [] } = useTransactions();
   const { data: cutoffData } = useCutoff();
   const cutoff = cutoffData ?? DEFAULT_CUTOFF;
   const current = useCurrentPeriod();
@@ -23,6 +23,6 @@ export function useReportCharts() {
     trend: categoryTrend(transactions, periods, cutoff, 4),
     pace: spendingPace(transactions, current, cutoff, todayLocal()),
     wallets: foldSlices(expensesBy(thisMonth, (tx) => tx.wallet_name || "-"), 8, other),
-    budgetUsage: budgets.map((b) => ({ name: b.category, limit: b.target_amount, spent: b.spent_amount })),
+    budgetUsage: (categories.length ? budgets.filter((b) => categories.includes(b.category)) : budgets).map((b) => ({ name: b.category, limit: b.target_amount, spent: b.spent_amount })),
   };
 }
