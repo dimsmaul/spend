@@ -94,6 +94,7 @@ export function useEditTransactionForm(wallets: Wallet[], goals: Goal[]) {
     close,
     editingTx,
     error,
+    setError,
     isPending: updateMutation.isPending,
     isCalculatorOpen,
     setCalculatorOpen,

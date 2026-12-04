@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowDownLeft, ArrowUpRight, Pencil, Target, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Pencil, Repeat, Target, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { useI18n } from "@/i18n/useI18n";
@@ -11,9 +11,22 @@ interface TransactionRowProps {
   onEdit: (tx: Transaction) => void;
   onDelete: (txId: string) => void;
   isDeleting?: boolean;
+  /** name of the destination wallet, for a transfer */
+  toWalletName?: string;
+  onMakeRecurring?: (tx: Transaction) => void;
+  /** offered on expenses and incomes only */
+  onConvertToTransfer?: (tx: Transaction) => void;
 }
 
-export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDelete, isDeleting }) => {
+export const TransactionRow: React.FC<TransactionRowProps> = ({
+  tx,
+  onEdit,
+  onDelete,
+  isDeleting,
+  toWalletName,
+  onMakeRecurring,
+  onConvertToTransfer,
+}) => {
   const { t } = useI18n();
 
   return (
@@ -26,6 +39,8 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-muted">
           {tx.type === "INCOME" ? (
             <ArrowDownLeft className="h-4 w-4 text-foreground" />
+          ) : tx.type === "TRANSFER" ? (
+            <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
           ) : (
             <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
           )}
@@ -36,7 +51,11 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
             <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal shrink-0">
               {tx.category}
             </Badge>
-            <span className="truncate">{tx.wallet_name}</span>
+            <span className="truncate">
+              {tx.type === "TRANSFER"
+                ? t("transactions.transferFromTo", { from: tx.wallet_name || "-", to: toWalletName || "-" })
+                : tx.wallet_name}
+            </span>
             <span>•</span>
             <span className="shrink-0">{tx.date}</span>
             {tx.goal_name && (
@@ -53,12 +72,18 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ tx, onEdit, onDe
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <div className="text-right text-sm font-semibold">
-          <SignedAmount type={tx.type} amount={tx.amount} />
+          <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} />
         </div>
         <RowActionsMenu
           testId={`tx-actions-${tx.id}`}
           actions={[
             { label: t("transactions.editTx"), icon: Pencil, onSelect: () => onEdit(tx), testId: `tx-edit-${tx.id}` },
+            ...(onMakeRecurring
+              ? [{ label: t("transactions.makeRecurring"), icon: Repeat, onSelect: () => onMakeRecurring(tx), testId: `tx-recurring-${tx.id}` }]
+              : []),
+            ...(onConvertToTransfer && tx.type !== "TRANSFER"
+              ? [{ label: t("transactions.convertToTransfer"), icon: ArrowLeftRight, onSelect: () => onConvertToTransfer(tx), testId: `tx-convert-${tx.id}` }]
+              : []),
             {
               label: t("transactions.deleteTx"),
               icon: Trash2,

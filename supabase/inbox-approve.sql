@@ -1,10 +1,13 @@
 -- ==============================================================================
 -- Approves Inbox drafts in bulk, all or nothing. Called by the inbox-approve edge function.
 -- Run once in the Supabase SQL Editor, BEFORE deploying inbox-approve. Safe to run again.
+-- Needs multi-currency.sql first (it reads transactions.base_amount); run this again after it.
 --
 -- One call = one database transaction: if anything fails, nothing is recorded and the drafts
 -- stay pending. Records what approving one draft in the app records: the transaction, the
 -- wallet balance, and the spent amount of the budgets covering its category in its budget month.
+-- Balances move by the amount (the wallet's currency); budgets by the base amount the
+-- transactions_fx trigger works out for each new row.
 --
 -- p_periods maps a draft id to its budget month (YYYY-MM). The edge function works it out with
 -- the cut-off setting (supabase/functions/_shared/cutoff-math.ts), so that logic lives in one
@@ -31,6 +34,7 @@ AS $$
     claimed AS (
         SELECT
             id,
+            gen_random_uuid() AS tx_id,
             amount,
             COALESCE(NULLIF(category, ''), 'Lainnya') AS category,
             description,
@@ -41,9 +45,9 @@ AS $$
         FROM taken
     ),
     posted AS (
-        INSERT INTO transactions (type, amount, category, description, wallet_id, date)
-        SELECT type, amount, category, description, wallet_id, date FROM claimed
-        RETURNING id
+        INSERT INTO transactions (id, type, amount, category, description, wallet_id, date)
+        SELECT tx_id, type, amount, category, description, wallet_id, date FROM claimed
+        RETURNING id, base_amount
     ),
     -- One change per wallet: the net of the batch. A draft without a wallet changes no balance.
     balances AS (
@@ -63,12 +67,13 @@ AS $$
         UPDATE budgets b
         SET spent_amount = GREATEST(0, b.spent_amount + d.delta), updated_at = now()
         FROM (
-            SELECT bc.budget_id, sum(c.amount) AS delta
+            SELECT bc.budget_id, sum(p.base_amount) AS delta
             FROM claimed c
+            JOIN posted p ON p.id = c.tx_id
             JOIN categories cat ON cat.name = c.category
             JOIN budget_categories bc ON bc.category_id = cat.id
             JOIN budgets bu ON bu.id = bc.budget_id AND bu.period = c.period
-            WHERE c.type = 'EXPENSE' AND c.amount <> 0
+            WHERE c.type = 'EXPENSE' AND p.base_amount <> 0
             GROUP BY bc.budget_id
         ) d
         WHERE b.id = d.budget_id

@@ -4,6 +4,7 @@ import { addMonths, periodEnd, periodOf } from "@/features/cutoff/query/cutoff-m
 import type { CutoffConfig } from "@/features/cutoff/types";
 import type { Debt } from "@/features/debts/types";
 import type { Transaction, Wallet } from "@/types";
+import { baseAmount } from "@/features/currency/money";
 import { expensesBy, lastPeriods, monthlyFlow } from "./report-series";
 
 /**
@@ -24,9 +25,12 @@ export const unratedPeriods = (due: string, cutoff: CutoffConfig, transactions: 
 
 interface ScoreInput {
   transactions: Transaction[];
+  /** Balances already in the base currency. */
   wallets: Wallet[];
   budgets: Budget[];
   debts: Debt[];
+  /** The base currency every figure is in. */
+  currency?: string;
 }
 
 /** Null when the month has nothing to rate. Names of people and account numbers are left out. */
@@ -46,11 +50,12 @@ export function scoreFacts(period: string, cutoff: CutoffConfig, input: ScoreInp
   // a score made after payday would count the new salary.
   const later = input.transactions
     .filter((tx) => tx.date.slice(0, 10) > end)
-    .reduce((sum, tx) => sum + (tx.type === "INCOME" ? tx.amount : tx.type === "EXPENSE" ? -tx.amount : 0), 0);
+    .reduce((sum, tx) => sum + (tx.type === "INCOME" ? baseAmount(tx) : tx.type === "EXPENSE" ? -baseAmount(tx) : 0), 0);
   const balance = input.wallets.reduce((sum, wallet) => sum + wallet.balance, 0) - later;
 
   return {
     period,
+    currency: input.currency ?? "IDR",
     income: month.income,
     expense: month.expense,
     net: month.net,

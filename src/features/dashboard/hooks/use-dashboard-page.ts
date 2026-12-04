@@ -4,6 +4,7 @@ import { useBudgets } from "@/features/budgets";
 import { useCategories } from "@/features/categories";
 import { useDebts } from "@/features/debts";
 import { useCurrentPeriod } from "@/features/cutoff";
+import { baseAmount, useInBase } from "@/features/currency";
 
 export function useDashboardPage() {
   const { filters, range, setFilters, clearFilters, activeFilters } = useTransactionFilters(DEFAULT_FILTERS);
@@ -18,12 +19,13 @@ export function useDashboardPage() {
   const loadError = walletsError || debtsError || budgetsError || transactionsError;
 
   const filtered = filterTransactions(transactions, filters, range);
-  const income = filtered.filter((t) => t.type === "INCOME").reduce((sum, t) => sum + t.amount, 0);
-  const expense = filtered.filter((t) => t.type === "EXPENSE").reduce((sum, t) => sum + t.amount, 0);
+  const inBase = useInBase();
+  const income = filtered.filter((t) => t.type === "INCOME").reduce((sum, t) => sum + baseAmount(t), 0);
+  const expense = filtered.filter((t) => t.type === "EXPENSE").reduce((sum, t) => sum + baseAmount(t), 0);
 
-  // Balances are today's values: the wallet filter narrows them, the dates can't.
+  // Balances are today's values, at today's rate: the wallet filter narrows them, the dates can't.
   const shownWallets = filters.wallets.length ? wallets.filter((w) => filters.wallets.includes(w.id)) : wallets;
-  const totalCash = shownWallets.reduce((sum, w) => sum + w.balance, 0);
+  const totalCash = shownWallets.reduce((sum, w) => sum + inBase.balance(w), 0);
   const totalPayableDebts = debts
     .filter((d) => d.type === "PAYABLE" && d.status !== "PAID")
     .reduce((sum, d) => sum + d.remaining_amount, 0);

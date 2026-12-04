@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useGoals } from "@/features/goals";
+import { useInBase } from "@/features/currency";
 import { useI18n } from "@/i18n/useI18n";
 import { useWallets, useDeleteWallet } from "../query/queries";
 import { getConnectedGoalsForWallet } from "../query/wallets";
@@ -19,7 +20,8 @@ export function useWalletsPage() {
   const run = useSingleFlight();
   const confirm = useConfirm();
 
-  const totalBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
+  const inBase = useInBase();
+  const totalBalance = wallets.reduce((sum, w) => sum + inBase.balance(w), 0);
   const bankCount = wallets.filter((w) => w.type === "BANK").length;
   const ewalletCount = wallets.filter((w) => w.type === "E_WALLET").length;
 

@@ -196,6 +196,7 @@ describe("Milestone 1 Adversarial Challenger 2: Deep Stress-Testing State Transi
       await updateTransaction({
         id: created.id,
         type: "TRANSFER",
+        to_wallet_id: "w-beta", // a transfer needs a destination
       });
       expect(mockGoalStore.g1).toBe(BASELINE_GOAL_1);
 

@@ -10,6 +10,7 @@ export const DEFAULT_WALLET_FORM: WalletFormValues = {
   name: "",
   accountNumber: "",
   balance: "",
+  currency: "",
 };
 
 export function institutionToType(code: string): WalletType {

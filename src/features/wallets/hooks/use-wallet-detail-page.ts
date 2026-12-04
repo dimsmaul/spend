@@ -19,7 +19,7 @@ export function useWalletDetailPage() {
 
   // Filter transactions associated with this wallet
   const walletTransactions = wallet
-    ? transactions.filter((tx) => tx.wallet_id === wallet.id || (tx as any).to_wallet_id === wallet.id)
+    ? transactions.filter((tx) => tx.wallet_id === wallet.id || tx.to_wallet_id === wallet.id)
     : [];
 
   const txFilters = useTransactionFilters();

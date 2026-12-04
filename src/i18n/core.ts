@@ -55,12 +55,29 @@ export function interpolateParams(
   });
 }
 
-export function formatCurrencyValue(amount: number, locale: Locale): string {
+/**
+ * An amount in a currency. Rupiah keeps the app's own "Rp 1.234" form, whole unless `useDecimals`
+ * (the "Show decimals" setting) asks for two decimals. Other currencies use the standard format
+ * with their usual decimals (USD 2, JPY 0), whatever the setting says.
+ */
+export function formatCurrencyValue(amount: number, locale: Locale, currency = "IDR", useDecimals = false): string {
   const raw = Number(amount);
-  const num = isNaN(raw) ? 0 : Math.round(raw);
+  const tag = locale === "id" ? "id-ID" : "en-US";
+  if (currency !== "IDR") {
+    const value = isNaN(raw) ? 0 : raw;
+    try {
+      return new Intl.NumberFormat(tag, { style: "currency", currency }).format(value);
+    } catch {
+      return `${currency} ${value.toLocaleString(tag)}`; // a code Intl does not know
+    }
+  }
+  const digits = useDecimals ? 2 : 0;
+  const num = isNaN(raw) ? 0 : Math.round(raw * 10 ** digits) / 10 ** digits;
   const isNegative = num < 0;
   const absNum = Math.abs(num);
-  const formattedNumber = absNum.toLocaleString(locale === "id" ? "id-ID" : "en-US");
+  const formattedNumber = useDecimals
+    ? absNum.toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : absNum.toLocaleString(tag);
   return isNegative ? `-Rp ${formattedNumber}` : `Rp ${formattedNumber}`;
 }
 

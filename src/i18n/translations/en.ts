@@ -91,6 +91,7 @@ export const en: TranslationDictionary = {
     type: "Type",
     income: "Income",
     expense: "Expense",
+    transfer: "Transfer",
     total: "Total",
     status: "Status",
     note: "Note",
