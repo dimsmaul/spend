@@ -8,6 +8,7 @@ import { parseBcaStatement } from "../import/bca-statement";
 import { readPdfText } from "../import/pdf-text";
 import { useCreateInboxItem, useImportStatement } from "../query/queries";
 import { csvImportSchema, type CsvImportValues } from "../validation/inbox-schemas";
+import { parseAmount } from "@/features/currency/money";
 
 export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unknown>) => Promise<void>) {
   const { t } = useI18n();
@@ -84,7 +85,7 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
           const parts = line.split(/[;,]/);
           if (parts.length >= 2) {
             const desc = parts[1]?.trim().replace(/"/g, "") || t("inbox.defaultDesc", { bank: bankName, n: idx + 1 });
-            const num = parseInt(parts[2]?.trim().replace(/[^0-9]/g, "") || "", 10);
+            const num = parseAmount(parts[2] ?? "");
             if (!num) continue; // no readable amount: never invent one
 
             await createInboxMutation.mutateAsync({

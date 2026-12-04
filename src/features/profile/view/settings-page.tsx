@@ -24,6 +24,8 @@ export const SettingsPage: React.FC = () => {
       <ProfilePreferencesCard
         currency={page.currency}
         onCurrencyChange={page.setCurrency}
+        currencyLocked={page.currencyLocked}
+        currencyError={page.currencyError}
         useDecimals={page.useDecimals}
         onToggleDecimals={page.toggleDecimals}
       />
