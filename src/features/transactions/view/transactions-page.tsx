@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, ReceiptText } from "lucide-react";
+import { ListChecks, Plus, ReceiptText } from "lucide-react";
 import { FinancialCalendar } from "@/features/calendar";
 import { Button } from "@/components/ui/button";
 import { CalculatorModal } from "@/components/calculator/CalculatorModal";
@@ -13,6 +13,8 @@ import { CreateTransactionDialog } from "../components/create-transaction-dialog
 import { EditTransactionDialog } from "../components/edit-transaction-dialog";
 import { ScanReceiptDialog } from "../components/scan-receipt-dialog";
 import { ConvertTransferDialog } from "../components/convert-transfer-dialog";
+import { BulkEditBar } from "../components/bulk-edit-bar";
+import { BulkEditDialog } from "../components/bulk-edit-dialog";
 import { RecurringFormDialog } from "@/features/recurring/components/recurring-form-dialog";
 
 export const TransactionsPage: React.FC = () => {
@@ -39,6 +41,12 @@ export const TransactionsPage: React.FC = () => {
             <Plus className="h-4 w-4" /> {t("transactions.manualEntry")}
           </Button>
 
+          {page.viewMode === "list" && !page.bulk.active && (
+            <Button onClick={page.bulk.start} variant="outline" className="gap-1.5" data-testid="bulk-select">
+              <ListChecks className="h-4 w-4" /> {t("transactions.bulk.select")}
+            </Button>
+          )}
+
           <TransactionViewSwitch viewMode={page.viewMode} onViewModeChange={page.setViewMode} />
         </div>
       </div>
@@ -61,6 +69,7 @@ export const TransactionsPage: React.FC = () => {
         </>
       ) : (
         <>
+          {page.bulk.active && <BulkEditBar state={page.bulk} />}
           <TransactionList
             transactions={page.infinite.visibleItems}
             loading={page.isLoading}
@@ -70,6 +79,7 @@ export const TransactionsPage: React.FC = () => {
             wallets={page.wallets}
             onMakeRecurring={page.makeRecurring}
             onConvertToTransfer={page.convertToTransfer}
+            selection={page.bulk.active ? page.bulk : undefined}
           />
           {page.infinite.hasMore && (
             <div ref={page.infinite.sentinelRef}>
@@ -91,6 +101,7 @@ export const TransactionsPage: React.FC = () => {
         onRevertTransfer={page.revertTransfer}
       />
       <ConvertTransferDialog state={page.convert} />
+      <BulkEditDialog state={page.bulk} wallets={page.wallets} categoryOptions={page.categoryOptions} />
       <RecurringFormDialog state={page.recurringForm} />
 
       {/* Quick Calculator Modal */}
