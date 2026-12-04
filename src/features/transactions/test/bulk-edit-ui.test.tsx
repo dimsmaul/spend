@@ -7,7 +7,7 @@ import { I18nProvider } from "@/i18n/I18nContext";
 import { TransactionsPage } from "../view/transactions-page";
 import { fakeSupabase } from "@/test/fakeSupabase";
 import { supabase } from "@/lib/supabase";
-import { deleteTransaction, updateTransaction } from "../query/transactions";
+import { fakeBulkRpc } from "./fake-bulk-rpc";
 
 // Real hooks + API against the in-memory fake Supabase (synthetic seed data).
 const BCA = "11111111-1111-1111-1111-111111111111";
@@ -16,24 +16,7 @@ const CASH = "44444444-4444-4444-4444-444444444444";
 const bal = (id: string) => Number(fakeSupabase.tables.wallets.find((w) => w.id === id)!.balance);
 const row = (id: string) => fakeSupabase.tables.transactions.find((t) => t.id === id);
 
-/**
- * Stand-in for the bulk_edit_transactions database function (supabase/bulk-edit.sql, proved by
- * bulk-edit-check.sql): applies each change with the app's own single-row functions, so the
- * in-memory balances move the same way.
- */
-let rpcCalls = 0;
-function fakeBulkRpc() {
-  rpcCalls = 0;
-  spyOn(supabase, "rpc").mockImplementation((async (fn: string, args: any) => {
-    rpcCalls += 1;
-    if (fn !== "bulk_edit_transactions") throw new Error(`unexpected rpc ${fn}`);
-    for (const c of args.p_changes) {
-      if (c.op === "delete") await deleteTransaction(c.id);
-      else await updateTransaction({ id: c.id, ...c.set });
-    }
-    return { data: args.p_changes.length, error: null };
-  }) as any);
-}
+let rpc = { count: 0 };
 
 function renderPage(url = "/transactions") {
   window.localStorage.setItem("spend_locale", "en");
@@ -74,7 +57,7 @@ async function pick(label: RegExp, optionName: RegExp) {
 describe("transactions page: bulk edit", () => {
   beforeEach(() => {
     cleanup();
-    fakeBulkRpc();
+    rpc = fakeBulkRpc();
   });
   afterEach(() => cleanup());
 
@@ -175,13 +158,13 @@ describe("transactions page: bulk edit", () => {
     const mandiri = bal(MANDIRI);
     fireEvent.click(screen.getByRole("button", { name: /^To transfer$/ }));
     await pick(/select wallet/i, /Mandiri/);
-    expect((await screen.findByTestId("bulk-preview")).textContent).toContain(
-      "1 will become transfers, 1 will be merged with their other half.",
-    );
+    const preview = (await screen.findByTestId("bulk-preview")).textContent ?? "";
+    expect(preview).toContain("1 will become transfers, 1 will be merged with their other half.");
+    expect(preview).toContain("Merge: Makan Siang & Es Kopi becomes the transfer; Incoming (2026-11-09) is deleted.");
     fireEvent.click(screen.getByTestId("bulk-apply"));
 
     await until(() => row("m1") === undefined);
-    expect(rpcCalls).toBe(1);
+    expect(rpc.count).toBe(1);
     expect(row("1")).toMatchObject({ type: "TRANSFER", wallet_id: BCA, to_wallet_id: MANDIRI });
     expect(row("4")).toMatchObject({ type: "TRANSFER", wallet_id: CASH, to_wallet_id: MANDIRI });
     expect(bal(BCA)).toBe(bca); // the merge moves nothing

@@ -135,7 +135,7 @@ export const en: TranslationDictionary = {
       willChange: "{count} will change.",
       willDelete: "{count} will be deleted.",
       willTransfer: "{converts} will become transfers, {merges} will be merged with their other half.",
-      mergeNote: "Merge: the expense becomes the transfer and the matching income in the other wallet is deleted. No balance changes.",
+      mergePair: "Merge: {kept} becomes the transfer; {deleted} ({date}) is deleted. No balance changes.",
       transferHint: "Pick the other wallet: an expense paid into it, an income came from it. The fee applies to plain conversions, not merges.",
       skip: {
         transfer: "{count} transfers skipped: their category, type and wallets stay as they are.",
@@ -314,7 +314,7 @@ export const id: TranslationDictionary = {
       willChange: "{count} akan berubah.",
       willDelete: "{count} akan dihapus.",
       willTransfer: "{converts} akan jadi transfer, {merges} akan digabung dengan pasangannya.",
-      mergeNote: "Gabung: pengeluaran jadi transfer dan pemasukan yang cocok di dompet lain dihapus. Saldo tidak berubah.",
+      mergePair: "Gabung: {kept} jadi transfer; {deleted} ({date}) dihapus. Saldo tidak berubah.",
       transferHint: "Pilih dompet lainnya: pengeluaran masuk ke sana, pemasukan berasal dari sana. Biaya admin hanya untuk konversi biasa, bukan penggabungan.",
       skip: {
         transfer: "{count} transfer dilewati: kategori, jenis, dan dompetnya tetap.",

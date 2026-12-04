@@ -107,6 +107,19 @@ BEGIN
         RAISE EXCEPTION 'CHECK FAILED: a missing row gave %', coalesce(err, 'no error');
     END IF;
 
+    -- 3b. An unknown type is refused.
+    err := NULL;
+    BEGIN
+        PERFORM set_config('role', 'authenticated', true);
+        PERFORM bulk_edit_transactions(jsonb_build_array(jsonb_build_object('id', t1, 'op', 'update', 'set', jsonb_build_object('type', 'GIFT'))));
+    EXCEPTION WHEN raise_exception THEN
+        err := SQLERRM;
+    END;
+    RESET ROLE;
+    IF err IS DISTINCT FROM 'transactions.bulk.errors.invalidType' THEN
+        RAISE EXCEPTION 'CHECK FAILED: an unknown type gave %', coalesce(err, 'no error');
+    END IF;
+
     -- 4. Not signed in: refused.
     refused := false;
     BEGIN

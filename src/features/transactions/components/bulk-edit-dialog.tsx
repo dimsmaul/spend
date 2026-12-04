@@ -104,7 +104,21 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
                             count: plan.changes.length,
                           })}
                   </p>
-                  {merges > 0 && <p className="text-xs text-muted-foreground">{t("transactions.bulk.mergeNote")}</p>}
+                  {/* The deleted half may not be ticked or even shown: name every pair. */}
+                  {plan.changes
+                    .filter((c) => c.mergedInto)
+                    .map((c) => {
+                      const kept = plan.changes.find((k) => k.id === c.mergedInto)!.before;
+                      return (
+                        <p key={c.id} className="text-xs text-muted-foreground">
+                          {t("transactions.bulk.mergePair", {
+                            kept: kept.description,
+                            deleted: c.before.description,
+                            date: c.before.date,
+                          })}
+                        </p>
+                      );
+                    })}
                   {skipped.map(([reason, count]) => (
                     <p key={reason} className="text-xs text-muted-foreground">
                       {t(`transactions.bulk.skip.${reason}`, { count })}

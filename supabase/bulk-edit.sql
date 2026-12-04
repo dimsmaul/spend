@@ -56,6 +56,9 @@ BEGIN
             ELSIF c->>'op' = 'update' THEN
                 s := coalesce(c->'set', '{}'::jsonb);
                 new_type := CASE WHEN s ? 'type' THEN s->>'type' ELSE o.type END;
+                IF new_type IS NULL OR new_type NOT IN ('INCOME', 'EXPENSE', 'TRANSFER') THEN
+                    RAISE EXCEPTION 'transactions.bulk.errors.invalidType';
+                END IF;
                 new_wallet := CASE WHEN s ? 'wallet_id' THEN (s->>'wallet_id')::uuid ELSE o.wallet_id END;
                 new_to_wallet := CASE
                     WHEN new_type <> 'TRANSFER' THEN NULL
