@@ -118,7 +118,7 @@ test("a bulk edit that fails is put back and stays on the card", async () => {
   await ask("tag rides");
   await waitFor(() => expect(screen.getByText("2 transactions match; 2 will change:")).toBeDefined());
   await confirm();
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Nothing was changed: db down"));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("the earlier changes were undone: db down"));
   // "a" was saved, then put back to Food.
   expect(updated.mock.calls.map(([p]) => [p.id, p.category])).toEqual([
     ["a", "Transport"],
