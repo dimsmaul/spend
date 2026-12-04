@@ -10,6 +10,7 @@ import { balanceImpact, resolveWallet } from "../domain/actions";
 import { describeChange, recordLabel } from "../domain/receipt";
 import { movableTransactions } from "../query/apply-proposal";
 import type { useAdvisorChat } from "../hooks/use-advisor-chat";
+import { BulkProposal } from "./bulk-proposal";
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
@@ -55,6 +56,9 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
   );
 
   if (chat.offer.error || !proposal) return problem(chat.offer.error ?? "advisor.action.invalid");
+  if (proposal.kind === "bulk") {
+    return <BulkProposal bulk={proposal.bulk} shell={shell} onConfirm={(plan) => chat.confirmOffer({ kind: "bulk", plan })} />;
+  }
   if (wallets.isLoading || (proposal.kind === "move" && transactions.isLoading)) {
     return shell(<p className="text-muted-foreground">{t("common.loading")}</p>);
   }
@@ -68,13 +72,19 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
     const words = { t, money: formatCurrency };
     return shell(
       <>
-        <p>{t("advisor.action.deleteSummary", { count: proposal.changes.length })}</p>
+        <p>
+          {proposal.changes.every((change) => change.op === "delete")
+            ? t("advisor.action.deleteSummary", { count: proposal.changes.length })
+            : t("advisor.action.confirmSummary", { count: proposal.changes.length })}
+        </p>
         <ul className="flex flex-col gap-1">
           {proposal.changes.map((change, i) => (
             <li key={i}>{change.op === "delete" ? recordLabel(change, refs, words) : describeChange(change, refs, words)}</li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">{t("advisor.action.deleteNote")}</p>
+        {proposal.changes.some((change) => change.op === "delete") && (
+          <p className="text-xs text-muted-foreground">{t("advisor.action.deleteNote")}</p>
+        )}
       </>,
       () => chat.confirmOffer({ kind: "changes", changes: proposal.changes }),
     );
@@ -125,6 +135,8 @@ export const ProposalCard: React.FC<{ chat: ReturnType<typeof useAdvisorChat> }>
   if (!from) return missing(proposal.from);
   if (!to) return missing(proposal.to);
   if (from.id === to.id) return problem("advisor.action.invalid");
+  // Amounts are in the wallet's currency: moving rows to another currency would change their worth.
+  if ((from.currency || "") !== (to.currency || "")) return problem("transactions.errors.walletCurrencyChange");
   const moving = movableTransactions(transactions.data ?? [], from.id);
   if (moving.length === 0) return problem("advisor.action.nothingToMove", { name: from.name });
   const change = sum(moving.map(balanceImpact));

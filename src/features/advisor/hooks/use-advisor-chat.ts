@@ -15,6 +15,7 @@ import { importTransactions, moveTransactions, PartialApplyError } from "../quer
 import { ChangeError, runChanges } from "../query/apply-changes";
 import { fetchCategories } from "@/features/categories/query/categories";
 import type { Transaction } from "@/types";
+import { applyBulkEdit, type BulkPlan } from "@/features/transactions";
 import { askAdvisor, loadContextData } from "../query/ask-advisor";
 import { createSession } from "../query/advisor";
 import { messagesQuery, useAdvisorMessages, useSendAdvisorMessage, type SessionChoice } from "../query/queries";
@@ -170,7 +171,7 @@ export function useAdvisorChat() {
       done = err instanceof PartialApplyError ? err.done : 0;
       note = receipt(changes, done, refs, { t, money: formatCurrency }, reasonOf(err instanceof PartialApplyError ? err.reason : err));
     } finally {
-      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "categories"]) {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals", "categories", "recurring", "category-rules"]) {
         client.invalidateQueries({ queryKey: [key] });
       }
       setApplying(false);
@@ -178,7 +179,9 @@ export function useAdvisorChat() {
     // Budgets only count categories that exist, so a new name is pointed out.
     const used = changes
       .slice(0, done)
-      .map((change) => (change.kind === "transaction" && change.op !== "delete" ? ("fields" in change ? change.fields.category : change.category) : undefined))
+      .map((change) =>
+        change.kind === "transaction" && change.op === "add" ? change.category : change.kind === "transaction" && change.op === "edit" ? change.fields.category : undefined,
+      )
       .filter((name): name is string => !!name);
     if (used.length) {
       const known = new Set((await fetchCategories().catch(() => [])).map((c) => c.name));
@@ -239,14 +242,50 @@ export function useAdvisorChat() {
     setChoice(next);
   };
 
+  /**
+   * Applies the bulk plan the card showed. The engine never throws: updates are all-or-nothing (put back
+   * on a failure), so a failed plan stays on the card to try again.
+   */
+  const applyBulk = async (plan: BulkPlan) => {
+    setApplying(true);
+    setApplyError(null);
+    try {
+      const result = await applyBulkEdit(plan);
+      if (result.error) {
+        const reason = t(result.error.message);
+        setApplyError(
+          [
+            plan.patch.kind === "delete"
+              ? t("transactions.bulk.failedDelete", { count: String(result.applied.length), error: reason })
+              : t("transactions.bulk.failedUpdate", { error: reason }),
+            result.rollbackFailed.length ? t("transactions.bulk.rollbackFailed", { count: String(result.rollbackFailed.length) }) : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+        return;
+      }
+      setOffer(null);
+      const note = t("advisor.action.bulkDone", { count: String(result.applied.length) });
+      await sendMessageMutation.mutateAsync({ role: "model", text: note, sessionId: offer?.sessionId }).catch(() => {});
+    } finally {
+      for (const key of ["transactions", "wallets", "budgets", "budget", "goals"]) {
+        client.invalidateQueries({ queryKey: [key] });
+      }
+      setApplying(false);
+    }
+  };
+
   /** Runs the confirmed change, then notes what was done in the chat. */
   const apply = async (
     resolved:
       | { kind: "import"; walletId: string; walletName: string; rows: ImportRow[] }
       | { kind: "move"; toWalletId: string; from: string; to: string; transactions: Transaction[] }
-      | { kind: "changes"; changes: Change[] },
+      | { kind: "changes"; changes: Change[] }
+      | { kind: "bulk"; plan: BulkPlan },
   ) => {
     if (!offer?.proposal) return;
+    if (resolved.kind === "bulk") return applyBulk(resolved.plan);
     if (resolved.kind === "changes") {
       const done = await runAndNote(resolved.changes, offer.refs ?? new Map(), offer.period ?? period, offer.sessionId);
       // What was done is gone from the card, so trying again does not repeat it.

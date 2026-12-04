@@ -2,8 +2,14 @@
 // so balances, budgets and goals move exactly as when a member does it by hand.
 import { createBudget, deleteBudget, updateBudget } from "@/features/budgets/query/budgets";
 import { fetchCategories } from "@/features/categories/query/categories";
+import { createCategoryRule, updateCategoryRule } from "@/features/categories/query/rules";
+import { createRecurringRule, togglePauseRecurringRule } from "@/features/recurring/query/recurring";
+import { recurringValuesFromTransaction } from "@/features/recurring/hooks/recurring-utils";
 import { createTransaction, deleteTransaction, updateTransaction } from "@/features/transactions/query/transactions";
+import { buildConvertParams, buildRevertParams } from "@/features/transactions/query/transfer-convert";
 import { createWallet, deleteWallet, fetchWallets, updateWallet } from "@/features/wallets/query/wallets";
+import { useCurrencyStore } from "@/stores/currencyStore";
+import type { Transaction, Wallet } from "@/types";
 import { resolveWallet, type Change } from "../domain/actions";
 import type { Period, RefMap } from "../domain/context";
 import { PartialApplyError } from "./apply-proposal";
@@ -17,11 +23,37 @@ export class ChangeError extends Error {
   }
 }
 
-async function walletId(name: string) {
+async function walletOf(name: string): Promise<Wallet> {
   // Read fresh each time, so a wallet added earlier in the same answer can be used.
   const wallet = resolveWallet(name, await fetchWallets());
   if (!wallet) throw new ChangeError("advisor.action.unknownWallet", { name });
-  return wallet.id;
+  return wallet;
+}
+const walletId = async (name: string) => (await walletOf(name)).id;
+
+const base = () => useCurrencyStore.getState().base;
+const currencyOf = (wallet: Pick<Wallet, "currency">) => wallet.currency || base();
+
+/**
+ * What arrives in `to` when money leaves `from`: nothing to send when both use one currency (the same
+ * amount arrives), else the amount the model gave, which is required.
+ * ponytail: `to_amount` rides along as an extra field; transactions' create/update write it once the
+ * bulk-edit branch adds it, until then the database refuses a transfer between currencies (safe).
+ */
+function received(from: Wallet, to: Wallet, toAmount?: number): { to_amount?: number } {
+  if (currencyOf(from) === currencyOf(to)) return {};
+  if (!toAmount) throw new ChangeError("transactions.errors.toAmountRequired");
+  return { to_amount: toAmount };
+}
+
+/** A recurring rule carries one amount, so a schedule between currencies is refused. */
+function sameCurrency(from: Wallet, to: Wallet) {
+  if (currencyOf(from) !== currencyOf(to)) throw new ChangeError("advisor.action.recurringCurrency");
+}
+
+/** Transfers are changed only by converting them back, or deleted. */
+function notTransfer(record: Transaction) {
+  if (record.type === "TRANSFER") throw new ChangeError("advisor.action.transferLocked");
 }
 
 async function categoryIds(names: string[]) {
@@ -39,14 +71,18 @@ function recordOf(refs: RefMap, change: Extract<Change, { ref: string }>) {
   return entry.record;
 }
 
+async function categoryId(name: string) {
+  return (await categoryIds([name]))[0];
+}
+
 async function runOne(change: Change, refs: RefMap, period: Period): Promise<void> {
   if (change.op === "add") {
     if (change.kind === "transaction") {
       const { wallet, ...row } = change;
       await createTransaction({ ...row, wallet_id: await walletId(wallet) });
     } else if (change.kind === "wallet") {
-      await createWallet({ name: change.name, type: change.type, balance: change.balance, currency: "IDR" });
-    } else {
+      await createWallet({ name: change.name, type: change.type, balance: change.balance, currency: change.currency ?? base() });
+    } else if (change.kind === "budget") {
       await createBudget({
         category: change.name,
         target_amount: change.limit,
@@ -54,6 +90,37 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
         period: period.label,
         category_ids: await categoryIds(change.categories),
       });
+    } else if (change.kind === "transfer") {
+      const [from, to] = [await walletOf(change.from), await walletOf(change.to)];
+      if (from.id === to.id) throw new ChangeError("wallets.errors.sameWallet");
+      await createTransaction({
+        type: "TRANSFER",
+        amount: change.amount,
+        category: "Transfer Antar Dompet",
+        description: change.description,
+        date: change.date,
+        wallet_id: from.id,
+        to_wallet_id: to.id,
+        admin_fee: change.fee ?? 0,
+        ...received(from, to, change.toAmount),
+      });
+    } else if (change.kind === "recurring") {
+      const wallet = await walletOf(change.wallet);
+      const to = change.toWallet ? await walletOf(change.toWallet) : null;
+      if (to) sameCurrency(wallet, to);
+      await createRecurringRule({
+        name: change.name,
+        amount: change.amount,
+        type: change.type,
+        interval: change.interval,
+        next_due_date: change.next,
+        category: change.category,
+        wallet_id: wallet.id,
+        to_wallet_id: to?.id ?? null,
+        admin_fee: change.fee ?? 0,
+      });
+    } else {
+      await createCategoryRule({ categoryId: await categoryId(change.category), pattern: change.pattern });
     }
     return;
   }
@@ -65,18 +132,66 @@ async function runOne(change: Change, refs: RefMap, period: Period): Promise<voi
     else await deleteBudget(record.id);
     return;
   }
+  if (change.kind === "recurring") {
+    await togglePauseRecurringRule(record.id, change.op === "pause");
+    return;
+  }
+  if (change.op === "recur") {
+    const values = recurringValuesFromTransaction(record, change.interval);
+    if (record.type === "TRANSFER") {
+      const all = await fetchWallets();
+      const [from, to] = [all.find((w) => w.id === record.wallet_id), all.find((w) => w.id === record.to_wallet_id)];
+      if (from && to) sameCurrency(from, to);
+    }
+    await createRecurringRule({
+      ...values,
+      amount: Number(values.amount),
+      to_wallet_id: values.to_wallet_id || null,
+      admin_fee: Number(values.admin_fee) || 0,
+    });
+    return;
+  }
+  if (change.op === "convert") {
+    if (change.to !== "TRANSFER") {
+      await updateTransaction(buildRevertParams(record, change.to));
+      return;
+    }
+    const all = await fetchWallets();
+    const own = all.find((w) => w.id === record.wallet_id);
+    const other = resolveWallet(change.wallet, all);
+    if (!other) throw new ChangeError("advisor.action.unknownWallet", { name: change.wallet });
+    const params = buildConvertParams(record, other.id, change.fee ?? 0);
+    // An expense keeps paying from its wallet; an income is paid by the other one.
+    const [from, to] = record.type === "EXPENSE" ? [own, other] : [other, own];
+    await updateTransaction({ ...params, ...(from && to ? received(from, to, change.toAmount) : {}) });
+    return;
+  }
 
   if (change.kind === "transaction") {
+    notTransfer(record);
     const { wallet, ...fields } = change.fields;
-    await updateTransaction({ id: record.id, ...fields, ...(wallet ? { wallet_id: await walletId(wallet) } : {}) });
+    let moveTo = {};
+    if (wallet) {
+      const target = await walletOf(wallet);
+      // Its amount is in its wallet's currency: another currency would change what it is worth.
+      if (record.currency && currencyOf(target) !== record.currency) throw new ChangeError("transactions.errors.walletCurrencyChange");
+      moveTo = { wallet_id: target.id };
+    }
+    await updateTransaction({ id: record.id, ...fields, ...moveTo });
   } else if (change.kind === "wallet") {
     await updateWallet(record.id, change.fields);
-  } else {
+  } else if (change.kind === "budget") {
     const { name, limit, categories } = change.fields;
     await updateBudget(record.id, {
       ...(name ? { category: name } : {}),
       ...(limit ? { target_amount: limit } : {}),
       ...(categories ? { category_ids: await categoryIds(categories) } : {}),
+    });
+  } else {
+    const { category, pattern } = change.fields;
+    await updateCategoryRule(record.id, {
+      categoryId: category ? await categoryId(category) : record.categoryId,
+      pattern: pattern ?? record.pattern,
     });
   }
 }

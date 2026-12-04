@@ -1,4 +1,4 @@
-export type MentionKind = 'transactions' | 'budgets' | 'wallets' | 'goals' | 'debts' | 'recurring';
+export type MentionKind = 'transactions' | 'budgets' | 'wallets' | 'goals' | 'debts' | 'recurring' | 'rules';
 
 /** Every accepted word. The first of each list is the Indonesian one, the second the English one. */
 const WORDS: Record<MentionKind, [string, string, ...string[]]> = {
@@ -8,6 +8,7 @@ const WORDS: Record<MentionKind, [string, string, ...string[]]> = {
   goals: ['goals', 'goals', 'goal'],
   debts: ['utang', 'debts', 'debt'],
   recurring: ['rutin', 'recurring'],
+  rules: ['aturan', 'rules', 'rule'],
 };
 
 export const MENTION_KINDS = Object.keys(WORDS) as MentionKind[];

@@ -1,5 +1,5 @@
 import React from "react";
-import { Handshake, PiggyBank, Receipt, Repeat, Target, Wallet, type LucideIcon } from "lucide-react";
+import { Handshake, ListFilter, PiggyBank, Receipt, Repeat, Target, Wallet, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { mentionWord, type MentionKind } from "../domain/mentions";
@@ -11,6 +11,7 @@ export const MENTION_META: Record<MentionKind, { label: string; icon: LucideIcon
   goals: { label: "nav.goals", icon: Target },
   debts: { label: "nav.debts", icon: Handshake },
   recurring: { label: "nav.recurring", icon: Repeat },
+  rules: { label: "categoryRules.title", icon: ListFilter },
 };
 
 interface MentionMenuProps {
