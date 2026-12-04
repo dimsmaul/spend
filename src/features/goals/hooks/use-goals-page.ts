@@ -8,6 +8,7 @@ import { goalProgress, goalRemaining } from "../query/goals";
 import { errorText } from "./goal-utils";
 import { useConfirm } from "@/components/confirm-provider";
 import { usePagination } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 
 export function useGoalsPage() {
   const { t } = useI18n();
@@ -36,7 +37,16 @@ export function useGoalsPage() {
     };
   });
 
-  const pagination = usePagination(cards);
+  const filters = useUrlFilters({ q: "", status: "ALL", wallet: [] as string[] });
+  const { q, status, wallet } = filters.values;
+  const shown = cards.filter(
+    (c) =>
+      matchesQuery(q, c.goal.name) &&
+      (status === "ALL" || (status === "done") === c.isComplete) &&
+      (!wallet.length || c.connectedWallets.some((w) => wallet.includes(w.id))),
+  );
+
+  const pagination = usePagination(shown, undefined, filters.key);
 
   const remove = (g: Goal) =>
     run(async () => {
@@ -51,5 +61,5 @@ export function useGoalsPage() {
 
   const deletingId = deleteGoalMutation.isPending ? deleteGoalMutation.variables : null;
 
-  return { cards, pagination, isLoading, loadError, pageError, totalTarget, totalSaved, overallPct, remove, deletingId };
+  return { cards: shown, hasGoals: cards.length > 0, wallets, filters, pagination, isLoading, loadError, pageError, totalTarget, totalSaved, overallPct, remove, deletingId };
 }

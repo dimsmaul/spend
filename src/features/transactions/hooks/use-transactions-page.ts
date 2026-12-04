@@ -3,7 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useInfiniteList } from "@/hooks/use-infinite-list";
 import { useTransactions, useDeleteTransaction } from "../query/queries";
-import type { TransactionFilter, TransactionViewMode } from "../types";
+import type { TransactionViewMode } from "../types";
+import { useCategories } from "@/features/categories";
+import { ALL_DATES, categoryOptions, filterTransactions, useTransactionFilters } from "./transaction-filters";
 import { useTransactionLookups } from "./use-transaction-lookups";
 import { useCreateTransactionForm } from "./use-create-transaction-form";
 import { useEditTransactionForm } from "./use-edit-transaction-form";
@@ -21,7 +23,8 @@ export function useTransactionsPage() {
   const { wallets, goals } = useTransactionLookups();
   const deleteMutation = useDeleteTransaction();
 
-  const [filter, setFilter] = useState<TransactionFilter>("ALL");
+  const { data: categories = [] } = useCategories();
+  const txFilters = useTransactionFilters();
   const [viewMode, setViewMode] = useState<TransactionViewMode>(
     searchParams.get("view") === "calendar" ? "calendar" : "list"
   );
@@ -47,7 +50,12 @@ export function useTransactionsPage() {
     else editForm.close();
   };
 
-  const filteredTransactions = transactions.filter((t) => filter === "ALL" || t.type === filter);
+  // The calendar picks its own month, so the date range only narrows the list.
+  const filteredTransactions = filterTransactions(
+    transactions,
+    txFilters.filters,
+    viewMode === "calendar" ? ALL_DATES : txFilters.range,
+  );
 
   const run = useSingleFlight();
 
@@ -64,7 +72,7 @@ export function useTransactionsPage() {
       }
     }, txId);
 
-  const infinite = useInfiniteList(filteredTransactions, 20, filter);
+  const infinite = useInfiniteList(filteredTransactions, 20, txFilters.key);
 
   return {
     transactions,
@@ -72,8 +80,8 @@ export function useTransactionsPage() {
     infinite,
     isLoading,
     wallets,
-    filter,
-    setFilter,
+    txFilters,
+    categoryOptions: categoryOptions(transactions, categories.map((c) => c.name)),
     viewMode,
     setViewMode,
     createForm,

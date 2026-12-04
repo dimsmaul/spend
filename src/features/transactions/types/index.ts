@@ -30,5 +30,4 @@ export interface UpdateTransactionParams {
   admin_fee?: number;
 }
 
-export type TransactionFilter = "ALL" | "EXPENSE" | "INCOME";
 export type TransactionViewMode = "list" | "calendar";

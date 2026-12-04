@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/useI18n";
 import { CardGridSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
+import { ChoiceFilter, EmptyList, FilterBar, SearchFilter } from "@/components/filters";
 import { useWalletsPage } from "../hooks/use-wallets-page";
 import { useWalletForm } from "../hooks/use-wallet-form";
 import { useTransferForm } from "../hooks/use-transfer-form";
@@ -54,11 +55,29 @@ export const WalletsPage: React.FC = () => {
         ewalletCount={page.ewalletCount}
       />
 
+      <FilterBar active={page.filters.active} onClear={page.filters.clear}>
+        <SearchFilter
+          value={page.filters.values.q}
+          onChange={(q) => page.filters.set({ q })}
+          placeholder={t("filters.searchName")}
+        />
+        <ChoiceFilter
+          label={t("filters.type")}
+          value={page.filters.values.type}
+          onChange={(type) => page.filters.set({ type })}
+          options={[
+            { value: "ALL", label: t("filters.allTypes") },
+            ...(["BANK", "E_WALLET", "CASH", "INVESTMENT"] as const).map((type) => ({
+              value: type,
+              label: t(`wallets.types.${type}`),
+            })),
+          ]}
+        />
+      </FilterBar>
+
       {/* Empty state */}
-      {!page.isLoading && page.wallets.length === 0 && !page.walletsError && (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {t("wallets.empty")}
-        </div>
+      {!page.isLoading && page.cards.length === 0 && !page.walletsError && (
+        <EmptyList filtered={page.wallets.length > 0} emptyText={t("wallets.empty")} />
       )}
 
       {/* Wallets Grid */}

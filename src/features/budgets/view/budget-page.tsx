@@ -1,9 +1,10 @@
 import React from "react";
-import { Plus } from "lucide-react";
+import { CalendarRange, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { CardGridSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
+import { ChoiceFilter, EmptyList, FilterBar, SearchFilter } from "@/components/filters";
 import { useBudgetPage } from "../hooks/use-budget-page";
 import { useCreateBudgetForm } from "../hooks/use-create-budget-form";
 import { useEditBudgetForm } from "../hooks/use-edit-budget-form";
@@ -13,9 +14,9 @@ import { CreateBudgetDialog } from "../components/create-budget-dialog";
 import { EditBudgetDialog } from "../components/edit-budget-dialog";
 
 export const BudgetPage: React.FC = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const page = useBudgetPage();
-  const createForm = useCreateBudgetForm(page.currentPeriod);
+  const createForm = useCreateBudgetForm(page.period);
   const editForm = useEditBudgetForm();
 
   return (
@@ -43,14 +44,44 @@ export const BudgetPage: React.FC = () => {
         totalTarget={page.totalTarget}
         remaining={page.remaining}
         overallPct={page.overallPct}
-        period={page.currentPeriod}
+        period={page.period}
       />
+
+      <FilterBar active={page.filters.active} onClear={page.filters.clear}>
+        <ChoiceFilter
+          icon={<CalendarRange />}
+          label={t("filters.budgetPeriod")}
+          value={page.period}
+          onChange={(period) => page.filters.set({ period: period === page.currentPeriod ? "" : period })}
+          options={page.periods.map((p) => ({
+            value: p,
+            label: new Date(`${p}-01T00:00:00`).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", {
+              month: "long",
+              year: "numeric",
+            }),
+          }))}
+        />
+        <SearchFilter
+          value={page.filters.values.q}
+          onChange={(q) => page.filters.set({ q })}
+          placeholder={t("filters.searchName")}
+        />
+        <ChoiceFilter
+          label={t("filters.status")}
+          value={page.filters.values.status}
+          onChange={(status) => page.filters.set({ status })}
+          options={[
+            { value: "ALL", label: t("filters.allStatuses") },
+            { value: "over", label: t("filters.overBudget") },
+            { value: "near", label: t("filters.nearLimit") },
+            { value: "ok", label: t("filters.onTrack") },
+          ]}
+        />
+      </FilterBar>
 
       {/* Category Budget Cards Grid */}
       {!page.isLoading && page.budgets.length === 0 && !page.loadError && (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {t("budget.empty")}
-        </div>
+        <EmptyList filtered={page.hasBudgets} emptyText={t("budget.empty")} />
       )}
       {page.isLoading && <CardGridSkeleton count={6} columns={3} />}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

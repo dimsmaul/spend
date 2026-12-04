@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/useI18n";
 import { useWalletDetailPage } from "../hooks/use-wallet-detail-page";
 import { WalletDetailCard } from "../components/wallet-detail-card";
 import { WalletHistory } from "../components/wallet-history";
+import { TransactionFilterBar } from "@/features/transactions";
 
 export const WalletDetailPage: React.FC = () => {
   const { t, formatCurrency } = useI18n();
@@ -46,7 +47,19 @@ export const WalletDetailPage: React.FC = () => {
       </div>
 
       <WalletDetailCard wallet={wallet} connectedGoals={page.connectedGoals} />
-      <WalletHistory transactions={page.walletTransactions} walletId={page.wallet?.id} walletCurrency={page.wallet?.currency} />
+      <TransactionFilterBar
+        filters={page.txFilters.filters}
+        onChange={page.txFilters.setFilters}
+        onClear={page.txFilters.clearFilters}
+        activeCount={page.txFilters.activeFilters}
+        categoryOptions={page.categoryOptions}
+      />
+      <WalletHistory
+        transactions={page.walletTransactions}
+        walletId={page.wallet?.id}
+        walletCurrency={page.wallet?.currency}
+        filtered={page.hasTransactions}
+      />
     </div>
   );
 };

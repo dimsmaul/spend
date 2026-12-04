@@ -3,17 +3,18 @@ import type { Transaction } from "@/types";
 import { periodOf, type CutoffConfig } from "@/features/cutoff";
 import {
   DEFAULT_FILTERS,
+  LIST_FILTERS,
   activeFilterCount,
   filterTransactions,
   readFilters,
   resolveRange,
   writeFilters,
-  type DashboardFilters,
-} from "../hooks/dashboard-filters";
+  type TransactionFilters,
+} from "../hooks/transaction-filters";
 
 const CUTOFF_25: CutoffConfig = { mode: "FIXED_DAY", day: 25, starts: {} };
 const TODAY = "2026-12-03";
-const f = (patch: Partial<DashboardFilters> = {}): DashboardFilters => ({ ...DEFAULT_FILTERS, ...patch });
+const f = (patch: Partial<TransactionFilters> = {}): TransactionFilters => ({ ...DEFAULT_FILTERS, ...patch });
 
 let n = 0;
 const tx = (patch: Partial<Transaction>): Transaction => ({
@@ -117,5 +118,25 @@ describe("URL round trip", () => {
 
   it("ignores values it doesn't know", () => {
     expect(readFilters(new URLSearchParams("range=decade&type=GIFT&min=abc"))).toEqual(DEFAULT_FILTERS);
+  });
+});
+
+describe("lists", () => {
+  it("open on all dates and keep the page's own params when filters change", () => {
+    const base = new URLSearchParams("view=calendar");
+    const params = writeFilters({ ...LIST_FILTERS, type: "TRANSFER" }, LIST_FILTERS, base);
+    expect(params.toString()).toBe("view=calendar&type=TRANSFER");
+    expect(readFilters(new URLSearchParams(), LIST_FILTERS).range).toBe("all");
+    expect(activeFilterCount(LIST_FILTERS, LIST_FILTERS)).toBe(0);
+    expect(activeFilterCount(DEFAULT_FILTERS, LIST_FILTERS)).toBe(1);
+  });
+
+  it("counts a transfer for the wallet it lands in too", () => {
+    const transfer = { ...tx({ type: "TRANSFER", wallet_id: "w1" }), to_wallet_id: "w2" } as Transaction;
+    const picked = filterTransactions([transfer, tx({ wallet_id: "w3" })], f({ range: "all", wallets: ["w2"] }), {
+      from: null,
+      to: null,
+    });
+    expect(picked).toEqual([transfer]);
   });
 });
