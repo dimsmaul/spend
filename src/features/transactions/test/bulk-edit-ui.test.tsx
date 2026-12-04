@@ -1,0 +1,102 @@
+import { describe, it, expect, afterEach, beforeEach } from "bun:test";
+import React from "react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { I18nProvider } from "@/i18n/I18nContext";
+import { TransactionsPage } from "../view/transactions-page";
+import { fakeSupabase } from "@/test/fakeSupabase";
+
+// Real hooks + API against the in-memory fake Supabase (synthetic seed data).
+const BCA = "11111111-1111-1111-1111-111111111111";
+const MANDIRI = "22222222-2222-2222-2222-222222222222";
+const CASH = "44444444-4444-4444-4444-444444444444";
+const bal = (id: string) => Number(fakeSupabase.tables.wallets.find((w) => w.id === id)!.balance);
+const row = (id: string) => fakeSupabase.tables.transactions.find((t) => t.id === id);
+
+function renderPage(url = "/transactions") {
+  window.localStorage.setItem("spend_locale", "en");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <MemoryRouter initialEntries={[url]}>
+          <TransactionsPage />
+        </MemoryRouter>
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+}
+
+async function startSelecting() {
+  fireEvent.click(await screen.findByTestId("bulk-select"));
+  return screen.findByTestId("bulk-bar");
+}
+
+async function pick(label: RegExp, optionName: RegExp) {
+  fireEvent.click(await screen.findByRole("combobox", { name: label }));
+  fireEvent.keyDown(await screen.findByRole("option", { name: optionName }), { key: "Enter" });
+}
+
+describe("transactions page: bulk edit", () => {
+  beforeEach(() => cleanup());
+  afterEach(() => cleanup());
+
+  it("ticked rows move to another wallet after a preview, through the normal balance updates", async () => {
+    renderPage();
+    await startSelecting();
+    fireEvent.click(await screen.findByTestId("tx-select-1")); // expense 65.000, BCA
+    fireEvent.click(await screen.findByTestId("tx-row-4")); // in select mode a row click ticks it (expense 150.000, cash)
+    expect(screen.queryByText("Edit Transaction", { selector: "h2" })).toBeNull();
+    expect(screen.getByText("2 selected")).toBeTruthy();
+
+    const bca = bal(BCA);
+    const cash = bal(CASH);
+    const mandiri = bal(MANDIRI);
+    fireEvent.click(screen.getByRole("button", { name: /^Wallet$/ }));
+    await pick(/select wallet/i, /Mandiri/);
+    expect((await screen.findByTestId("bulk-preview")).textContent).toContain("2 will change.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+
+    await waitFor(() => expect(row("1")!.wallet_id).toBe(MANDIRI));
+    expect(row("4")!.wallet_id).toBe(MANDIRI);
+    expect(bal(BCA)).toBe(bca + 65_000);
+    expect(bal(CASH)).toBe(cash + 150_000);
+    expect(bal(MANDIRI)).toBe(mandiri - 215_000);
+    await waitFor(() => expect(screen.queryByTestId("bulk-edit-dialog")).toBeNull());
+  });
+
+  it("select all covers only what the filters show; delete confirms with the count", async () => {
+    renderPage("/transactions?type=INCOME");
+    await startSelecting();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all shown (1)" }));
+    expect(screen.getByText("1 selected")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Delete$/ }));
+    expect((await screen.findByTestId("bulk-preview")).textContent).toContain("1 will be deleted.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+
+    await waitFor(() => expect(row("3")).toBeUndefined());
+    expect(fakeSupabase.tables.transactions.map((t) => t.id).sort()).toEqual(["1", "2", "4"]);
+  });
+
+  it("a category change shows skipped transfers and unchanged rows before applying", async () => {
+    fakeSupabase.tables.transactions.push({
+      id: "t1", type: "TRANSFER", amount: 10_000, category: "Transfer", description: "Move savings", date: "2026-11-09",
+      wallet_id: BCA, to_wallet_id: MANDIRI, admin_fee: 0, goal_id: null, receipt_url: null, created_at: "2026-11-09T00:00:00Z",
+    });
+    renderPage();
+    await startSelecting();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all shown (5)" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Category$/ }));
+    await pick(/select category/i, /^Kuliner$/);
+
+    const preview = (await screen.findByTestId("bulk-preview")).textContent ?? "";
+    expect(preview).toContain("3 will change.");
+    expect(preview).toContain("1 transfers skipped");
+    expect(preview).toContain("1 skipped: already set.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+    await waitFor(() => expect(row("4")!.category).toBe("Kuliner"));
+    expect(row("t1")!.category).toBe("Transfer");
+  });
+});

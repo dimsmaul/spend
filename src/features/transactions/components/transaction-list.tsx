@@ -15,6 +15,8 @@ interface TransactionListProps {
   wallets?: Wallet[];
   onMakeRecurring?: (tx: Transaction) => void;
   onConvertToTransfer?: (tx: Transaction) => void;
+  /** Select mode: rows show a checkbox and a click ticks them. */
+  selection?: { isSelected: (id: string) => boolean; toggle: (ids: string[], on: boolean) => void };
 }
 
 export const TransactionList: React.FC<TransactionListProps> = ({
@@ -26,6 +28,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
   wallets,
   onMakeRecurring,
   onConvertToTransfer,
+  selection,
 }) => {
   const { t } = useI18n();
 
@@ -49,6 +52,9 @@ export const TransactionList: React.FC<TransactionListProps> = ({
                 toWalletName={wallets?.find((w) => w.id === tx.to_wallet_id)?.name}
                 onMakeRecurring={onMakeRecurring}
                 onConvertToTransfer={onConvertToTransfer}
+                selection={
+                  selection && { selected: selection.isSelected(tx.id), onToggle: (id, on) => selection.toggle([id], on) }
+                }
               />
             ))
           )}
