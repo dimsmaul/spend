@@ -61,6 +61,7 @@ describe("bulk edit selector", () => {
     expect(ids({ filter: { q: "taxi" } })).toEqual(["1"]);
     expect(ids({ filter: { min: 2000 } })).toEqual(["3"]);
     expect(ids({ filter: {}, range: { from: "2026-05-15", to: null } })).toEqual(["2"]);
+    expect(ids({ range: { from: "2026-05-15", to: null } })).toEqual(["2"]);
     expect(ids({ filter: { range: "custom", from: "2026-05-02", to: "2026-05-15" } })).toEqual(["3", "4"]);
     expect(ids({ filter: { wallets: ["b"] } })).toEqual(["2", "4"]);
   });
@@ -98,6 +99,14 @@ describe("bulk edit patches", () => {
     expect(() => planBulkEdit(ctx(rows), { filter: {} }, { kind: "set", wallet_id: "nope" })).toThrow(
       "transactions.bulk.errors.unknownWallet",
     );
+  });
+
+  it("a goal that is not loaded stays linked on a wallet move", () => {
+    const rows = [tx("1", { goal_id: "g9" })];
+    for (const goals of [undefined, []]) {
+      const plan = planBulkEdit(ctx(rows, { goals }), { ids: ["1"] }, { kind: "set", wallet_id: "b" });
+      expect(plan.changes[0].params).toEqual({ id: "1", wallet_id: "b" });
+    }
   });
 
   it("a row without a stored currency may move (the database lets it)", () => {

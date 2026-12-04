@@ -142,7 +142,7 @@ export const en: TranslationDictionary = {
       nothing: "Nothing to change.",
       apply: "Apply",
       applying: "Applying {done}/{total}...",
-      failedUpdate: "Nothing was changed: {error}",
+      failedUpdate: "Stopped, and the earlier changes were undone: {error}",
       failedDelete: "{count} deleted, then it stopped: {error}",
       rollbackFailed: "{count} transactions could not be put back. Check them.",
       errors: {
@@ -312,7 +312,7 @@ export const id: TranslationDictionary = {
       nothing: "Tidak ada yang berubah.",
       apply: "Terapkan",
       applying: "Menerapkan {done}/{total}...",
-      failedUpdate: "Tidak ada yang diubah: {error}",
+      failedUpdate: "Dihentikan, dan perubahan sebelumnya dibatalkan: {error}",
       failedDelete: "{count} terhapus, lalu berhenti: {error}",
       rollbackFailed: "{count} transaksi tidak bisa dikembalikan. Periksa transaksi tersebut.",
       errors: {
