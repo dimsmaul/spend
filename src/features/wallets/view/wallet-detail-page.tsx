@@ -46,7 +46,7 @@ export const WalletDetailPage: React.FC = () => {
       </div>
 
       <WalletDetailCard wallet={wallet} connectedGoals={page.connectedGoals} />
-      <WalletHistory transactions={page.walletTransactions} />
+      <WalletHistory transactions={page.walletTransactions} walletId={page.wallet?.id} walletCurrency={page.wallet?.currency} />
     </div>
   );
 };

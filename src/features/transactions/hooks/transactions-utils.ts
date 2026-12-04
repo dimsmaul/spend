@@ -24,3 +24,9 @@ export const saveErrorText = (t: I18nContextType["t"], e: unknown) =>
     // database errors that are translation keys (multi-currency checks) are shown translated
     message: (e instanceof Error && e.message && t(e.message)) || t("transactions.dbError"),
   });
+
+/** Errors thrown with a dictionary key ("wallets.errors.sameWallet") are translated; anything else is shown as is. */
+export const keyedErrorText = (t: I18nContextType["t"], e: unknown) => {
+  const message = e instanceof Error ? e.message : "";
+  return /^[a-z]+(\.[A-Za-z]+)+$/.test(message) ? t(message) : saveErrorText(t, e);
+};

@@ -8,6 +8,8 @@ import type { RecurringRule } from "../types";
 
 interface RecurringRuleCardProps {
   rule: RecurringRule;
+  /** TRANSFER rules: name of the destination wallet (the list only embeds the source) */
+  toWalletName?: string | null;
   /** The wallet's currency; the base currency when not given. */
   currency?: string;
   toggleDisabled: boolean;
@@ -19,6 +21,7 @@ interface RecurringRuleCardProps {
 
 export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
   rule: r,
+  toWalletName,
   currency,
   toggleDisabled,
   deleteDisabled,
@@ -53,7 +56,11 @@ export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
               )}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-              <span>{t("recurring.walletLine", { name: r.wallet_name || "-" })}</span>
+              <span>
+                {r.type === "TRANSFER"
+                  ? t("recurring.transferLine", { from: r.wallet_name || "-", to: toWalletName || "-" })
+                  : t("recurring.walletLine", { name: r.wallet_name || "-" })}
+              </span>
               <span>•</span>
               <span>{t("recurring.dueLine", { date: r.next_due_date })}</span>
             </div>
