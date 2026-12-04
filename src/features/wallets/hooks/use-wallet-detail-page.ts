@@ -1,5 +1,5 @@
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { useTransactions } from "@/features/transactions";
+import { useTransactions, useTransactionFilters, filterTransactions, categoryOptions } from "@/features/transactions";
 import { useGoals } from "@/features/goals";
 import { useWallet, useWallets } from "../query/queries";
 import { getConnectedGoalsForWallet } from "../query/wallets";
@@ -19,15 +19,20 @@ export function useWalletDetailPage() {
 
   // Filter transactions associated with this wallet
   const walletTransactions = wallet
-    ? transactions.filter((tx) => tx.wallet_id === wallet.id || (tx as any).to_wallet_id === wallet.id)
+    ? transactions.filter((tx) => tx.wallet_id === wallet.id || tx.to_wallet_id === wallet.id)
     : [];
+
+  const txFilters = useTransactionFilters();
 
   const connectedGoals = wallet ? getConnectedGoalsForWallet(wallet.id, goals, wallets) : [];
 
   return {
     wallet,
     isLoading: isWalletLoading && !wallet,
-    walletTransactions,
+    walletTransactions: filterTransactions(walletTransactions, txFilters.filters, txFilters.range),
+    hasTransactions: walletTransactions.length > 0,
+    txFilters,
+    categoryOptions: categoryOptions(walletTransactions),
     connectedGoals,
     goBack: () => navigate("/wallets"),
   };

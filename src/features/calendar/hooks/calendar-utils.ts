@@ -1,4 +1,5 @@
 import type { Transaction } from "@/types";
+import { baseAmount } from "@/features/currency/money";
 
 export interface CalendarCell {
   date: Date;
@@ -143,7 +144,7 @@ export function calculateDailySpending(transactions: Transaction[]): Map<string,
   for (const tx of transactions) {
     if (tx.type === "EXPENSE" && tx.date) {
       const dateKey = tx.date.split("T")[0];
-      const amount = Math.max(0, Number(tx.amount) || 0);
+      const amount = Math.max(0, Number(baseAmount(tx)) || 0);
       const current = spendingMap.get(dateKey) || 0;
       spendingMap.set(dateKey, current + amount);
     }
@@ -188,7 +189,7 @@ export function getDayTransactionSummary(
   let totalIncome = 0;
 
   for (const tx of dayTxList) {
-    const amt = Math.max(0, Number(tx.amount) || 0);
+    const amt = Math.max(0, Number(baseAmount(tx)) || 0);
     if (tx.type === "EXPENSE") {
       totalExpense += amt;
     } else if (tx.type === "INCOME") {
@@ -220,7 +221,7 @@ export function calculateMonthlySummary(
     if (!tx.date) continue;
     const dateKey = tx.date.split("T")[0];
     if (dateKey.startsWith(monthPrefix)) {
-      const amt = Math.max(0, Number(tx.amount) || 0);
+      const amt = Math.max(0, Number(baseAmount(tx)) || 0);
       if (tx.type === "EXPENSE") {
         dailySpending.set(dateKey, (dailySpending.get(dateKey) || 0) + amt);
       } else if (tx.type === "INCOME") {
@@ -538,7 +539,7 @@ export function getDistinctCategories(transactions: Transaction[]): DistinctCate
     const cat = (tx.category && tx.category.trim()) || "Lainnya";
     const existing = map.get(cat) || { count: 0, totalAmount: 0 };
     existing.count++;
-    existing.totalAmount += Math.max(0, Number(tx.amount) || 0);
+    existing.totalAmount += Math.max(0, Number(baseAmount(tx)) || 0);
     map.set(cat, existing);
   }
 
@@ -590,7 +591,7 @@ export const filterTransactionsByCategory = filterTransactionsByCategories;
  */
 export function formatTransactionCompact(tx: Transaction): string {
   const label = tx.description?.trim() || tx.category || "Transaksi";
-  const compactAmt = formatCompactIDR(tx.amount);
+  const compactAmt = formatCompactIDR(baseAmount(tx));
   return `${label} • ${compactAmt}`;
 }
 

@@ -93,7 +93,7 @@ describe("Receipt Parser Utilities", () => {
     expect(normalizePrice("150,000")).toBe(150000);
     expect(normalizePrice("1,500,000")).toBe(1500000);
     expect(normalizePrice("15,000.00")).toBe(15000);
-    expect(normalizePrice("15000,50")).toBe(15001);
+    expect(normalizePrice("15000,50")).toBe(15000.5);
 
     // Formatted prices with discount notes or Indonesian trailing dash
     expect(normalizePrice("Rp. 15.000 (Disc. 10%)")).toBe(15000);

@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/i18n";
 import { ReportsPage } from "../index";
 
@@ -11,7 +12,9 @@ function renderPage(locale: "id" | "en") {
   return render(
     <QueryClientProvider client={qc}>
       <I18nProvider initialLocale={locale}>
-        <ReportsPage />
+        <MemoryRouter>
+          <ReportsPage />
+        </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>
   );

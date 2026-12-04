@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/useI18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
+import { ChoiceFilter, EmptyList, FilterBar, SearchFilter, WalletFilter } from "@/components/filters";
 import { useRecurringPage } from "../hooks/use-recurring-page";
 import { useRecurringForm } from "../hooks/use-recurring-form";
 import { RecurringWalletWarning } from "../components/recurring-wallet-warning";
@@ -40,18 +41,61 @@ export const RecurringPage: React.FC = () => {
 
       <RecurringSummary totalMonthlyCommitment={page.totalMonthlyCommitment} activeCount={page.activeCount} />
 
+      <FilterBar active={page.filters.active} onClear={page.filters.clear}>
+        <SearchFilter
+          value={page.filters.values.q}
+          onChange={(q) => page.filters.set({ q })}
+          placeholder={t("filters.searchName")}
+        />
+        <ChoiceFilter
+          label={t("filters.type")}
+          value={page.filters.values.type}
+          onChange={(type) => page.filters.set({ type })}
+          options={[
+            { value: "ALL", label: t("filters.allTypes") },
+            { value: "EXPENSE", label: t("common.expense") },
+            { value: "INCOME", label: t("common.income") },
+            { value: "TRANSFER", label: t("common.transfer") },
+          ]}
+        />
+        <ChoiceFilter
+          label={t("filters.status")}
+          value={page.filters.values.status}
+          onChange={(status) => page.filters.set({ status })}
+          options={[
+            { value: "ALL", label: t("filters.allStatuses") },
+            { value: "active", label: t("common.active") },
+            { value: "paused", label: t("common.paused") },
+          ]}
+        />
+        <ChoiceFilter
+          label={t("filters.interval")}
+          value={page.filters.values.interval}
+          onChange={(interval) => page.filters.set({ interval })}
+          options={[
+            { value: "ALL", label: t("filters.allIntervals") },
+            ...(["WEEKLY", "MONTHLY", "YEARLY"] as const).map((i) => ({ value: i, label: t(`recurring.intervals.${i}`) })),
+          ]}
+        />
+        <WalletFilter
+          wallets={page.wallets}
+          selected={page.filters.values.wallet}
+          onChange={(wallet) => page.filters.set({ wallet })}
+        />
+      </FilterBar>
+
       {/* Rules List */}
       <div className="space-y-3">
         {page.isLoading && <RowsSkeleton count={4} />}
         {!page.isLoading && page.rules.length === 0 && !page.loadError && (
-          <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-            {t("recurring.empty")}
-          </div>
+          <EmptyList filtered={page.hasRules} emptyText={t("recurring.empty")} />
         )}
         {page.pagination.pageItems.map((r) => (
           <RecurringRuleCard
             key={r.id}
             rule={r}
+            toWalletName={page.wallets.find((w) => w.id === r.to_wallet_id)?.name}
+            currency={page.wallets.find((w) => w.id === r.wallet_id)?.currency}
             toggleDisabled={page.isToggling}
             deleteDisabled={page.deletingId === r.id}
             onToggle={page.toggleActive}

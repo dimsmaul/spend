@@ -1,9 +1,10 @@
 import React from "react";
 import { FinancialCalendar } from "../components/financial-calendar";
 import { useCalendarPage } from "../hooks/use-calendar-page";
+import { TransactionFilterBar } from "@/features/transactions";
 
 export const CalendarPage: React.FC = () => {
-  const { transactions, t } = useCalendarPage();
+  const { transactions, txFilters, wallets, categoryOptions, t } = useCalendarPage();
 
   return (
     <div className="space-y-6">
@@ -14,6 +15,15 @@ export const CalendarPage: React.FC = () => {
         </p>
       </div>
 
+      <TransactionFilterBar
+        filters={txFilters.filters}
+        onChange={txFilters.setFilters}
+        onClear={txFilters.clearFilters}
+        activeCount={txFilters.activeFilters}
+        wallets={wallets}
+        categoryOptions={categoryOptions}
+        showRange={false}
+      />
       <FinancialCalendar transactions={transactions} />
     </div>
   );

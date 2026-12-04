@@ -9,9 +9,18 @@ export interface Transaction {
   date: string;
   wallet_id: string;
   wallet_name?: string;
+  /** TRANSFER only: the wallet that receives `amount` (wallet_id is the one that pays amount + admin_fee). */
+  to_wallet_id?: string | null;
+  admin_fee?: number;
   receipt_url?: string | null;
   goal_id?: string | null;
   goal_name?: string | null;
+  /** The wallet's currency; `amount` is in it. Missing on rows saved before multi-currency. */
+  currency?: string;
+  /** The amount in the base currency (set by the database): what totals add up. */
+  base_amount?: number;
+  /** TRANSFER between currencies: the amount the receiving wallet got, in its own currency. */
+  to_amount?: number;
 }
 
 export interface UpdateWalletGoalsParams {

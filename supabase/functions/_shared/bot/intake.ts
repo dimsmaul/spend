@@ -128,11 +128,19 @@ function readDate(value: unknown, latest: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
 }
 
-/** Whole rupiah. A string may carry thousands separators. */
-const readMoney = (value: unknown) => {
-  const amount = typeof value === "string" ? Number(value.replace(/\D/g, "")) : value;
+/**
+ * A positive amount, to the cent. A string may carry thousands separators; a last "." or ","
+ * with one or two digits is the decimal point ("12.500" is 12500, "12.50" is 12.5).
+ */
+export const readMoney = (value: unknown) => {
+  let amount = value;
+  if (typeof value === "string") {
+    const decimal = value.match(/[.,](\d{1,2})\s*$/);
+    const whole = (decimal ? value.slice(0, decimal.index) : value).replace(/\D/g, "");
+    amount = whole || decimal ? Number(`${whole || "0"}.${decimal?.[1] ?? "0"}`) : NaN;
+  }
   return typeof amount === "number" && Number.isFinite(amount) && amount > 0 && amount < 1e12
-    ? Math.round(amount)
+    ? Math.round(amount * 100) / 100
     : 0;
 };
 
@@ -223,7 +231,7 @@ export async function addReceipt(
       status: "PENDING",
       raw_data: { bot: platform, photo: path, date_guessed: !date, items },
     });
-    const rupiah = `Rp ${String(amount).replace(/\B(?=(\d{3})+$)/g, ".")}`;
+    const rupiah = `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(amount)}`;
     return [
       "Masuk ke Inbox:",
       `${store || "Struk"}`,

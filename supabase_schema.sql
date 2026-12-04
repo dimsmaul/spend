@@ -3,6 +3,9 @@
 -- Compatible with PostgreSQL 15+ / Supabase
 -- Idempotent: safe to run more than once. Run the WHOLE file in the Supabase SQL Editor.
 -- Contains NO sample data.
+-- Then run, in this order: supabase/multi-currency.sql, supabase/inbox-approve.sql, and the bot
+-- and score files if you use them. multi-currency.sql adds the currency columns, the rates table
+-- and the trigger every transaction goes through.
 -- ==============================================================================
 
 -- 1. PROFILES (one row per Supabase Auth user; also the members list)
@@ -215,6 +218,11 @@ CREATE TABLE IF NOT EXISTS public.recurring_rules (
 -- Recurring rules point at a category row (the text column stays as the display name).
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL;
 UPDATE public.recurring_rules r SET category_id = c.id FROM public.categories c WHERE r.category_id IS NULL AND c.name = r.category;
+
+-- Recurring transfers (type 'TRANSFER'): money moves from wallet_id to to_wallet_id, plus an optional admin fee.
+-- Same statements as supabase/recurring-transfers.sql.
+ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS to_wallet_id UUID REFERENCES public.wallets(id) ON DELETE SET NULL;
+ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS admin_fee NUMERIC(15, 2) NOT NULL DEFAULT 0;
 
 -- 11. TRANSACTION INBOX (Staging Transaksi Scan Struk / CSV Bank Importer)
 CREATE TABLE IF NOT EXISTS public.transaction_inbox (

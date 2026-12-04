@@ -1,8 +1,8 @@
 import React from "react";
 import { useI18n } from "@/i18n";
+import { TransactionFilterBar } from "@/features/transactions";
 import { useDashboardPage } from "../hooks/use-dashboard-page";
 import { cashFlowSeries } from "../hooks/daily-cash-flow";
-import { DashboardFilterBar } from "../components/dashboard-filter-bar";
 import { OverviewCards } from "../components/overview-cards";
 import { CashFlowChart } from "../components/cash-flow-chart";
 import { RecentTransactionsCard } from "../components/recent-transactions-card";
@@ -28,7 +28,7 @@ export const DashboardPage: React.FC = () => {
           {t("common.loadFailed")}
         </p>
       )}
-      <DashboardFilterBar
+      <TransactionFilterBar
         filters={page.filters}
         onChange={page.setFilters}
         onClear={page.clearFilters}

@@ -5,6 +5,7 @@ import { queryClient } from "@/lib/queryClient";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ConfirmProvider } from "@/components/confirm-provider";
 import { RecurringAutoRunner } from "@/features/recurring";
+import { CurrencySync } from "@/features/currency";
 import { routes } from "./routes";
 import { AuthProvider } from "@/stores/AuthProvider";
 
@@ -23,6 +24,7 @@ export function App() {
             </AppLayout>
           </ConfirmProvider>
           <RecurringAutoRunner />
+          <CurrencySync />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

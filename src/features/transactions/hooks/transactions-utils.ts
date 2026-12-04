@@ -21,5 +21,12 @@ export const findWallet = (wallets: Wallet[], idOrName: string) =>
 
 export const saveErrorText = (t: I18nContextType["t"], e: unknown) =>
   t("transactions.errSaveFailed", {
-    message: (e instanceof Error && e.message) || t("transactions.dbError"),
+    // database errors that are translation keys (multi-currency checks) are shown translated
+    message: (e instanceof Error && e.message && t(e.message)) || t("transactions.dbError"),
   });
+
+/** Errors thrown with a dictionary key ("wallets.errors.sameWallet") are translated; anything else is shown as is. */
+export const keyedErrorText = (t: I18nContextType["t"], e: unknown) => {
+  const message = e instanceof Error ? e.message : "";
+  return /^[a-z]+(\.[A-Za-z]+)+$/.test(message) ? t(message) : saveErrorText(t, e);
+};

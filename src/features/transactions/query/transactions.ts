@@ -4,6 +4,7 @@ import type { CreateTransactionParams, UpdateTransactionParams } from "../types"
 import { adjustNumeric, fail } from "@/lib/api/atomic";
 import { fetchCutoff } from "@/features/cutoff/query/cutoff";
 import { DEFAULT_CUTOFF, periodOf } from "@/features/cutoff/query/cutoff-math";
+import { baseAmount } from "@/features/currency/money";
 
 export type { CreateTransactionParams, UpdateTransactionParams };
 
@@ -105,8 +106,58 @@ async function adjustWalletBalance(walletId: string, delta: number): Promise<voi
   await adjustNumeric("wallets", walletId, "balance", delta);
 }
 
-function walletImpact(type: TransactionType, amount: number): number {
-  return type === "INCOME" ? amount : type === "EXPENSE" ? -amount : 0;
+export interface WalletMoney {
+  type: TransactionType;
+  amount: number;
+  wallet_id?: string | null;
+  to_wallet_id?: string | null;
+  admin_fee?: number | null;
+  /** Transfer between currencies: what the receiving wallet gets, in its currency (else it gets `amount`). */
+  to_amount?: number | null;
+}
+
+/**
+ * What a transaction does to wallet balances, per wallet id.
+ * INCOME credits wallet_id, EXPENSE debits it, TRANSFER debits wallet_id by amount + admin_fee and credits
+ * to_wallet_id by amount (same as `transferBetweenWallets`). Create applies it, delete reverses it, and an
+ * edit applies `walletDeltaDiff`, so converting a row between types keeps every balance right.
+ */
+export function walletDeltas(t: WalletMoney): Record<string, number> {
+  const out: Record<string, number> = {};
+  const add = (id: string | null | undefined, d: number) => {
+    if (id && d) out[id] = (out[id] || 0) + d;
+  };
+  const amount = Number(t.amount) || 0;
+  if (t.type === "INCOME") add(t.wallet_id, amount);
+  else if (t.type === "EXPENSE") add(t.wallet_id, -amount);
+  else {
+    add(t.wallet_id, -(amount + (Number(t.admin_fee) || 0)));
+    add(t.to_wallet_id, t.to_amount == null ? amount : Number(t.to_amount));
+  }
+  return out;
+}
+
+/** Per-wallet change when `oldT` becomes `newT` (zero entries removed). */
+export function walletDeltaDiff(oldT: WalletMoney, newT: WalletMoney): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, d] of Object.entries(walletDeltas(newT))) out[id] = (out[id] || 0) + d;
+  for (const [id, d] of Object.entries(walletDeltas(oldT))) out[id] = (out[id] || 0) - d;
+  for (const id of Object.keys(out)) if (out[id] === 0) delete out[id];
+  return out;
+}
+
+async function applyWalletDeltas(deltas: Record<string, number>): Promise<void> {
+  for (const [id, d] of Object.entries(deltas)) await adjustWalletBalance(id, d);
+}
+
+const negate = (deltas: Record<string, number>) =>
+  Object.fromEntries(Object.entries(deltas).map(([id, d]) => [id, -d]));
+
+/** A transfer needs a destination that differs from the source; anything else carries no destination. */
+function checkTransfer(t: { type: TransactionType; wallet_id?: string | null; to_wallet_id?: string | null }) {
+  if (t.type !== "TRANSFER") return;
+  if (!t.wallet_id || !t.to_wallet_id) throw new Error("transactions.errors.transferWalletRequired");
+  if (t.wallet_id === t.to_wallet_id) throw new Error("wallets.errors.sameWallet");
 }
 
 const TX_SELECT = "*, wallets!transactions_wallet_id_fkey(name), goals!transactions_goal_id_fkey(name)";
@@ -121,9 +172,14 @@ function mapTransaction(t: any): Transaction {
     date: t.date,
     wallet_id: t.wallet_id || "",
     wallet_name: t.wallets?.name || "Dompet",
+    to_wallet_id: t.to_wallet_id || null,
+    admin_fee: Number(t.admin_fee) || 0,
     receipt_url: t.receipt_url,
     goal_id: t.goal_id || null,
     goal_name: t.goals?.name || null,
+    currency: t.currency || undefined,
+    base_amount: t.base_amount == null ? undefined : Number(t.base_amount),
+    to_amount: t.to_amount == null ? undefined : Number(t.to_amount),
   };
 }
 
@@ -188,7 +244,9 @@ export async function createTransaction(tx: CreateTransactionParams): Promise<Tr
   const dateStr = tx.date || new Date().toISOString().split("T")[0];
   const normalizedGoalId =
     tx.type === "EXPENSE" && tx.goal_id && tx.goal_id.trim() !== "" && tx.goal_id !== "none" ? tx.goal_id : null;
-  const contribution = calculateGoalContribution(tx.type, tx.amount, normalizedGoalId);
+  const toWalletId = tx.type === "TRANSFER" ? tx.to_wallet_id || null : null;
+  checkTransfer({ type: tx.type, wallet_id: tx.wallet_id, to_wallet_id: toWalletId });
+  const adminFee = tx.type === "TRANSFER" ? Number(tx.admin_fee) || 0 : 0;
 
   const { data, error } = await supabase
     .from("transactions")
@@ -203,26 +261,32 @@ export async function createTransaction(tx: CreateTransactionParams): Promise<Tr
       goal_id: normalizedGoalId,
       // only sent when set, so normal transactions never depend on the notes column
       ...(tx.notes ? { notes: tx.notes } : {}),
+      ...(toWalletId ? { to_wallet_id: toWalletId, admin_fee: adminFee } : {}),
     })
     .select(TX_SELECT)
     .single();
 
   if (error) fail(error);
+  // The wallet moves by the amount (its own currency); goals and budgets by the base amount the
+  // database worked out.
+  const base = baseAmount(mapTransaction(data));
+  const contribution = calculateGoalContribution(tx.type, base, normalizedGoalId);
 
   // Apply side effects; if one fails, undo the ones already applied and remove the row.
   const undo: Array<() => Promise<unknown>> = [];
   try {
-    const walletDelta = walletImpact(tx.type, tx.amount);
-    if (tx.wallet_id && walletDelta !== 0) {
-      await adjustWalletBalance(tx.wallet_id, walletDelta);
-      undo.push(() => adjustWalletBalance(tx.wallet_id, -walletDelta));
+    for (const [walletId, delta] of Object.entries(
+      walletDeltas({ type: tx.type, amount: tx.amount, wallet_id: tx.wallet_id, to_wallet_id: toWalletId, admin_fee: adminFee })
+    )) {
+      await adjustWalletBalance(walletId, delta);
+      undo.push(() => adjustWalletBalance(walletId, -delta));
     }
     if (normalizedGoalId && contribution !== 0) {
       await adjustGoalAmount(normalizedGoalId, contribution);
       undo.push(() => adjustGoalAmount(normalizedGoalId, -contribution));
     }
     if (tx.type === "EXPENSE") {
-      await adjustBudgetSpent(tx.category, dateStr, tx.amount);
+      await adjustBudgetSpent(tx.category, dateStr, base);
     }
   } catch (err) {
     for (const u of undo.reverse()) await u().catch(() => {});
@@ -245,8 +309,11 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
 
   const oldType = existing.type;
   const oldAmount = existing.amount;
+  const oldBase = baseAmount(existing);
   const oldGoalId = existing.goal_id || null;
   const oldWalletId = existing.wallet_id;
+  const oldToWalletId = existing.to_wallet_id || null;
+  const oldFee = existing.admin_fee || 0;
 
   const newType = params.type !== undefined ? params.type : oldType;
   const newAmount = params.amount !== undefined ? Number(params.amount) : oldAmount;
@@ -257,6 +324,11 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
       : oldGoalId;
   // Only an expense can be linked to a goal.
   const newGoalId = newType === "EXPENSE" ? requestedGoalId : null;
+  // Only a transfer has a destination wallet and an admin fee; any other type clears both.
+  const newToWalletId =
+    newType === "TRANSFER" ? (params.to_wallet_id !== undefined ? params.to_wallet_id : oldToWalletId) : null;
+  const newFee = newType === "TRANSFER" ? (params.admin_fee !== undefined ? Number(params.admin_fee) || 0 : oldFee) : 0;
+  checkTransfer({ type: newType, wallet_id: newWalletId, to_wallet_id: newToWalletId });
 
   // 1. Update the row first: if it fails nothing else has been touched.
   const updatePayload: Record<string, any> = { updated_at: new Date().toISOString() };
@@ -268,6 +340,8 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
   if (params.wallet_id !== undefined) updatePayload.wallet_id = params.wallet_id;
   if (params.goal_id !== undefined || newGoalId !== oldGoalId) updatePayload.goal_id = newGoalId;
   if (params.receipt_url !== undefined) updatePayload.receipt_url = params.receipt_url;
+  if (newToWalletId !== oldToWalletId) updatePayload.to_wallet_id = newToWalletId;
+  if (newFee !== oldFee) updatePayload.admin_fee = newFee;
   const { data: updated, error: updateErr } = await supabase
     .from("transactions")
     .update(updatePayload)
@@ -275,43 +349,34 @@ export async function updateTransaction(params: UpdateTransactionParams): Promis
     .select(TX_SELECT)
     .single();
   if (updateErr) fail(updateErr);
+  const newBase = baseAmount(mapTransaction(updated));
 
-  // 2. Goal attribution deltas
+  // 2. Goal attribution deltas, in the base currency
   const goalDeltas = calculateGoalAttributionDeltas({
     oldGoalId,
     oldType,
-    oldAmount,
+    oldAmount: oldBase,
     newGoalId,
     newType,
-    newAmount,
+    newAmount: newBase,
   });
   for (const [gId, delta] of Object.entries(goalDeltas)) {
     await adjustGoalAmount(gId, delta, { allowMissing: true });
   }
 
-  // 3. Wallet balance deltas
-  const oldWalletImpact = walletImpact(oldType, oldAmount);
-  const newWalletImpact = walletImpact(newType, newAmount);
+  // 3. Wallet balances: whatever the new row does minus whatever the old row did
+  await applyWalletDeltas(
+    walletDeltaDiff(
+      { type: oldType, amount: oldAmount, wallet_id: oldWalletId, to_wallet_id: oldToWalletId, admin_fee: oldFee },
+      { type: newType, amount: newAmount, wallet_id: newWalletId, to_wallet_id: newToWalletId, admin_fee: newFee }
+    )
+  );
 
-  if (oldWalletId === newWalletId) {
-    const netWalletDelta = newWalletImpact - oldWalletImpact;
-    if (netWalletDelta !== 0 && oldWalletId) {
-      await adjustWalletBalance(oldWalletId, netWalletDelta);
-    }
-  } else {
-    if (oldWalletId && oldWalletImpact !== 0) {
-      await adjustWalletBalance(oldWalletId, -oldWalletImpact);
-    }
-    if (newWalletId && newWalletImpact !== 0) {
-      await adjustWalletBalance(newWalletId, newWalletImpact);
-    }
-  }
-
-  // 4. Budget spend: reverse the old expense, apply the new one (amount, category, month, type may change)
-  const oldBudget = budgetImpact({ type: oldType, amount: oldAmount, category: existing.category, date: existing.date });
+  // 4. Budget spend in the base currency: reverse the old expense, apply the new one (amount, category, month, type may change)
+  const oldBudget = budgetImpact({ type: oldType, amount: oldBase, category: existing.category, date: existing.date });
   const newBudget = budgetImpact({
     type: newType,
-    amount: newAmount,
+    amount: newBase,
     category: params.category ?? existing.category,
     date: params.date ?? existing.date,
   });
@@ -343,12 +408,10 @@ export async function deleteTransaction(id: string): Promise<void> {
 
   // Reverse goal attribution, wallet balance and budget spend.
   if (existing.goal_id) {
-    const oldContribution = calculateGoalContribution(existing.type, existing.amount, existing.goal_id);
+    const oldContribution = calculateGoalContribution(existing.type, baseAmount(existing), existing.goal_id);
     await adjustGoalAmount(existing.goal_id, -oldContribution, { allowMissing: true });
   }
-  if (existing.wallet_id) {
-    await adjustWalletBalance(existing.wallet_id, -walletImpact(existing.type, existing.amount));
-  }
-  const oldBudget = budgetImpact(existing);
+  await applyWalletDeltas(negate(walletDeltas(existing)));
+  const oldBudget = budgetImpact({ ...existing, amount: baseAmount(existing) });
   if (oldBudget) await adjustBudgetSpent(oldBudget.category, oldBudget.date, -oldBudget.amount);
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useI18n } from "@/i18n/useI18n";
-import type { Transaction } from "@/types";
+import type { Transaction, Wallet } from "@/types";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { TransactionRow } from "./transaction-row";
 
@@ -11,9 +11,22 @@ interface TransactionListProps {
   onDelete: (txId: string) => void;
   isDeleting?: (txId: string) => boolean;
   loading?: boolean;
+  /** to show a transfer's destination by name */
+  wallets?: Wallet[];
+  onMakeRecurring?: (tx: Transaction) => void;
+  onConvertToTransfer?: (tx: Transaction) => void;
 }
 
-export const TransactionList: React.FC<TransactionListProps> = ({ transactions, onEdit, onDelete, isDeleting, loading }) => {
+export const TransactionList: React.FC<TransactionListProps> = ({
+  transactions,
+  onEdit,
+  onDelete,
+  isDeleting,
+  loading,
+  wallets,
+  onMakeRecurring,
+  onConvertToTransfer,
+}) => {
   const { t } = useI18n();
 
   return (
@@ -27,7 +40,16 @@ export const TransactionList: React.FC<TransactionListProps> = ({ transactions, 
             <div className="py-8 text-center text-muted-foreground text-sm">{t("transactions.emptyFilter")}</div>
           ) : (
             transactions.map((tx) => (
-              <TransactionRow key={tx.id} tx={tx} onEdit={onEdit} onDelete={onDelete} isDeleting={isDeleting?.(tx.id)} />
+              <TransactionRow
+                key={tx.id}
+                tx={tx}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                isDeleting={isDeleting?.(tx.id)}
+                toWalletName={wallets?.find((w) => w.id === tx.to_wallet_id)?.name}
+                onMakeRecurring={onMakeRecurring}
+                onConvertToTransfer={onConvertToTransfer}
+              />
             ))
           )}
         </div>

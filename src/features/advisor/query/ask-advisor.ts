@@ -9,6 +9,7 @@ import { fetchWallets } from "@/features/wallets/query/wallets";
 import { supabase } from "@/lib/supabase";
 import type { ContextData, Period } from "../domain/context";
 import type { MentionKind } from "../domain/mentions";
+import { useCurrencyStore } from "@/stores/currencyStore";
 
 /** Reads fresh data, and only for what was mentioned. */
 export async function loadContextData(kinds: MentionKind[], period: Period): Promise<ContextData> {
@@ -22,7 +23,7 @@ export async function loadContextData(kinds: MentionKind[], period: Period): Pro
     wants("debts") ? fetchDebts() : undefined,
     wants("recurring") ? fetchRecurringRules() : undefined,
   ]);
-  return { transactions, budgets, wallets, goals, debts, recurring };
+  return { transactions, budgets, wallets, goals, debts, recurring, currency: useCurrencyStore.getState().base };
 }
 
 /** Server error codes that have their own wording. */

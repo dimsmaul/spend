@@ -9,6 +9,8 @@ import { useI18n } from "@/i18n";
 interface ProfilePreferencesCardProps {
   currency: string;
   onCurrencyChange: (value: string) => void;
+  currencyLocked: boolean;
+  currencyError: string | null;
   useDecimals: boolean;
   onToggleDecimals: () => void;
 }
@@ -16,6 +18,8 @@ interface ProfilePreferencesCardProps {
 export const ProfilePreferencesCard: React.FC<ProfilePreferencesCardProps> = ({
   currency,
   onCurrencyChange,
+  currencyLocked,
+  currencyError,
   useDecimals,
   onToggleDecimals,
 }) => {
@@ -33,7 +37,7 @@ export const ProfilePreferencesCard: React.FC<ProfilePreferencesCardProps> = ({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label className="text-xs font-medium text-muted-foreground">{t("profile.mainCurrency")}</Label>
-            <Select value={currency} onValueChange={(val) => val && onCurrencyChange(val)}>
+            <Select value={currency} disabled={currencyLocked} onValueChange={(val) => val && onCurrencyChange(val)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -44,6 +48,9 @@ export const ProfilePreferencesCard: React.FC<ProfilePreferencesCardProps> = ({
                 <SelectItem value="EUR">{t("profile.currencyEUR")}</SelectItem>
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              {currencyLocked ? t("profile.baseLockedHint") : t("profile.baseHint")}
+            </p>
           </div>
 
           <div className="flex items-center justify-between pt-6 sm:pt-4">
@@ -62,6 +69,11 @@ export const ProfilePreferencesCard: React.FC<ProfilePreferencesCardProps> = ({
             </Toggle>
           </div>
         </div>
+        {currencyError && (
+          <p role="alert" className="text-sm text-destructive">
+            {currencyError}
+          </p>
+        )}
       </CardContent>
     </Card>
   );
