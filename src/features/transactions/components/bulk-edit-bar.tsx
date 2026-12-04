@@ -1,5 +1,5 @@
 import React from "react";
-import { CalendarDays, Sparkles, Tag, Trash2, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, Sparkles, Tag, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useI18n } from "@/i18n/useI18n";
@@ -10,6 +10,7 @@ const ACTIONS: { action: BulkAction; icon: React.ComponentType<{ className?: str
   { action: "wallet", icon: Wallet },
   { action: "date", icon: CalendarDays },
   { action: "rules", icon: Sparkles },
+  { action: "transfer", icon: ArrowLeftRight },
   { action: "delete", icon: Trash2 },
 ];
 

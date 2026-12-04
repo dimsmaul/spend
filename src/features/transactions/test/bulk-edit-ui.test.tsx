@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from "bun:test";
+import { describe, it, expect, afterEach, beforeEach, spyOn } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/i18n/I18nContext";
 import { TransactionsPage } from "../view/transactions-page";
 import { fakeSupabase } from "@/test/fakeSupabase";
+import { supabase } from "@/lib/supabase";
+import { fakeBulkRpc } from "./fake-bulk-rpc";
 
 // Real hooks + API against the in-memory fake Supabase (synthetic seed data).
 const BCA = "11111111-1111-1111-1111-111111111111";
@@ -13,6 +15,8 @@ const MANDIRI = "22222222-2222-2222-2222-222222222222";
 const CASH = "44444444-4444-4444-4444-444444444444";
 const bal = (id: string) => Number(fakeSupabase.tables.wallets.find((w) => w.id === id)!.balance);
 const row = (id: string) => fakeSupabase.tables.transactions.find((t) => t.id === id);
+
+let rpc = { count: 0 };
 
 function renderPage(url = "/transactions") {
   window.localStorage.setItem("spend_locale", "en");
@@ -51,7 +55,10 @@ async function pick(label: RegExp, optionName: RegExp) {
 }
 
 describe("transactions page: bulk edit", () => {
-  beforeEach(() => cleanup());
+  beforeEach(() => {
+    cleanup();
+    rpc = fakeBulkRpc();
+  });
   afterEach(() => cleanup());
 
   it("ticked rows move to another wallet after a preview, through the normal balance updates", async () => {
@@ -134,5 +141,50 @@ describe("transactions page: bulk edit", () => {
     expect((await screen.findByTestId("bulk-preview")).textContent).toContain("1 will change.");
     fireEvent.click(screen.getByTestId("bulk-apply"));
     await until(() => row("1")!.date === "2026-11-02");
+  });
+
+  it("convert to transfer: previews converts and merges, then sends one database call", async () => {
+    // An income in Mandiri matching the BCA expense (same amount, next day): the other half.
+    fakeSupabase.tables.transactions.push({
+      id: "m1", type: "INCOME", amount: 65_000, category: "Transfer", description: "Incoming", date: "2026-11-09",
+      wallet_id: MANDIRI, goal_id: null, receipt_url: null, created_at: "2026-11-09T00:00:00Z",
+    });
+    renderPage();
+    await startSelecting();
+    fireEvent.click(await screen.findByTestId("tx-select-1")); // expense 65.000, BCA: merged with m1
+    fireEvent.click(await screen.findByTestId("tx-select-4")); // expense 150.000, cash: plain convert
+    const bca = bal(BCA);
+    const cash = bal(CASH);
+    const mandiri = bal(MANDIRI);
+    fireEvent.click(screen.getByRole("button", { name: /^To transfer$/ }));
+    await pick(/select wallet/i, /Mandiri/);
+    const preview = (await screen.findByTestId("bulk-preview")).textContent ?? "";
+    expect(preview).toContain("1 will become transfers, 1 will be merged with their other half.");
+    expect(preview).toContain("Merge: Makan Siang & Es Kopi becomes the transfer; Incoming (2026-11-09) is deleted.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+
+    await until(() => row("m1") === undefined);
+    expect(rpc.count).toBe(1);
+    expect(row("1")).toMatchObject({ type: "TRANSFER", wallet_id: BCA, to_wallet_id: MANDIRI });
+    expect(row("4")).toMatchObject({ type: "TRANSFER", wallet_id: CASH, to_wallet_id: MANDIRI });
+    expect(bal(BCA)).toBe(bca); // the merge moves nothing
+    expect(bal(CASH)).toBe(cash);
+    expect(bal(MANDIRI)).toBe(mandiri - 65_000 + 65_000 + 150_000);
+  });
+
+  it("a refused call keeps the selection and shows the reason", async () => {
+    spyOn(supabase, "rpc").mockResolvedValue({
+      data: null,
+      error: { code: "PGRST202", message: "Could not find the function", details: null },
+    } as any);
+    renderPage();
+    await startSelecting();
+    fireEvent.click(await screen.findByTestId("tx-select-1"));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete$/ }));
+    await screen.findByTestId("bulk-preview");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+    expect((await screen.findByRole("alert")).textContent).toContain("not set up on the server yet");
+    expect(row("1")).toBeTruthy();
+    expect(screen.getByText("1 selected")).toBeTruthy();
   });
 });

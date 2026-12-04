@@ -6,6 +6,7 @@ import { getConnectedGoalsForWallet } from "@/features/wallets/query/wallets";
 import { compilePattern, createMatcher, type CategoryRule } from "@/features/categories/rules";
 import { DEFAULT_CUTOFF, type CutoffConfig } from "@/features/cutoff/query/cutoff-math";
 import type { UpdateTransactionParams } from "../types";
+import { buildConvertParams, findTransferMatches } from "../query/transfer-convert";
 import {
   filterTransactions,
   LIST_FILTERS,
@@ -42,7 +43,13 @@ export type BulkPatch =
     }
   /** Re-categorise each row by the user's category rules (rows no rule matches are skipped). */
   | { kind: "applyRules" }
-  | { kind: "delete" };
+  | { kind: "delete" }
+  /**
+   * Each row becomes a transfer with `wallet_id` as the other side (an expense pays into it, an income
+   * comes from it). A matching row already in that wallet (opposite type, same amount, within 3 days)
+   * is merged instead: the expense becomes the transfer and the income is deleted, fee 0.
+   */
+  | { kind: "toTransfer"; wallet_id: string; admin_fee?: number };
 
 export type BulkSkipReason =
   /** A transfer: its category, type and wallets are not bulk-edited (date and description are). */
@@ -52,7 +59,11 @@ export type BulkSkipReason =
   /** No rule matches the description (applyRules). */
   | "noRule"
   /** The row already has these values. */
-  | "unchanged";
+  | "unchanged"
+  /** toTransfer: the row is already in the other wallet. */
+  | "sameWallet"
+  /** toTransfer: more than one row could be the other half; left for the single-row flow. */
+  | "ambiguousMatch";
 
 export interface BulkChange {
   id: string;
@@ -61,11 +72,15 @@ export interface BulkChange {
   after: Transaction | null;
   /** What `updateTransaction` gets; null for a delete. */
   params: UpdateTransactionParams | null;
+  /** toTransfer merge: on the row that becomes the transfer, the id of the row deleted with it... */
+  mergedWith?: string;
+  /** ...and on that deleted row, the id of the transfer it was merged into. */
+  mergedInto?: string;
 }
 
 export interface BulkPlan {
   patch: BulkPatch;
-  /** How many rows the selector picked (changes + skipped). */
+  /** How many rows the selector picked. Changes + skipped, except a toTransfer merge adds its other half. */
   selected: number;
   changes: BulkChange[];
   skipped: { tx: Transaction; reason: BulkSkipReason }[];
@@ -110,6 +125,11 @@ export function selectTransactions(ctx: BulkContext, selector: BulkSelector): Tr
 }
 
 function checkPatch(patch: BulkPatch, ctx: BulkContext) {
+  if (patch.kind === "toTransfer") {
+    if (!ctx.wallets.some((w) => w.id === patch.wallet_id)) throw new Error(ERR + "unknownWallet");
+    const fee = patch.admin_fee ?? 0;
+    if (!Number.isFinite(fee) || fee < 0) throw new Error(ERR + "invalidFee");
+  }
   if (patch.kind !== "set") return;
   const fields = (["category", "wallet_id", "date", "type", "description"] as const).filter((k) => patch[k] !== undefined);
   if (fields.length === 0) throw new Error(ERR + "emptyPatch");
@@ -134,6 +154,10 @@ export function planBulkEdit(ctx: BulkContext, selector: BulkSelector, patch: Bu
   const matcher = patch.kind === "applyRules" ? createMatcher(ctx.rules ?? []) : null;
   const plan: BulkPlan = { patch, selected: rows.length, changes: [], skipped: [] };
   const skip = (tx: Transaction, reason: BulkSkipReason) => plan.skipped.push({ tx, reason });
+  if (patch.kind === "toTransfer") {
+    planToTransfer(ctx, rows, patch, plan);
+    return plan;
+  }
 
   for (const tx of rows) {
     if (patch.kind === "delete") {
@@ -199,6 +223,64 @@ export function planBulkEdit(ctx: BulkContext, selector: BulkSelector, patch: Bu
     plan.changes.push({ id: tx.id, before: tx, after, params });
   }
   return plan;
+}
+
+/** The transfer a converted row becomes (what updateTransaction / the database would make of it). */
+function asTransfer(tx: Transaction, params: UpdateTransactionParams, wallets: Wallet[]): Transaction {
+  return {
+    ...tx,
+    type: "TRANSFER",
+    wallet_id: params.wallet_id!,
+    wallet_name: wallets.find((w) => w.id === params.wallet_id)?.name ?? tx.wallet_name,
+    to_wallet_id: params.to_wallet_id,
+    admin_fee: params.admin_fee ?? 0,
+    goal_id: null,
+    goal_name: null,
+  };
+}
+
+function planToTransfer(
+  ctx: BulkContext,
+  rows: Transaction[],
+  patch: Extract<BulkPatch, { kind: "toTransfer" }>,
+  plan: BulkPlan,
+) {
+  const other = ctx.wallets.find((w) => w.id === patch.wallet_id)!;
+  const used = new Set<string>();
+  const skip = (tx: Transaction, reason: BulkSkipReason) => plan.skipped.push({ tx, reason });
+  // Rows already in the other wallet go last: they may be the other half of an earlier row's merge
+  // (then they are part of that change, not skipped).
+  const ordered = [...rows.filter((tx) => tx.wallet_id !== other.id), ...rows.filter((tx) => tx.wallet_id === other.id)];
+  for (const tx of ordered) {
+    if (used.has(tx.id)) continue; // merged into an earlier row's transfer
+    if (tx.type === "TRANSFER") skip(tx, "transfer");
+    else if (tx.wallet_id === other.id) skip(tx, "sameWallet");
+    // Across currencies a transfer needs the amount received: the single-row flow asks for it.
+    else if (tx.currency && other.currency && tx.currency !== other.currency) skip(tx, "walletCurrency");
+    else {
+      const matches = findTransferMatches(tx, ctx.transactions).filter((m) => m.wallet_id === other.id && !used.has(m.id));
+      if (matches.length > 1) {
+        skip(tx, "ambiguousMatch");
+        continue;
+      }
+      used.add(tx.id);
+      if (matches.length === 0) {
+        const params = { ...buildConvertParams(tx, other.id, patch.admin_fee ?? 0), goal_id: null };
+        plan.changes.push({ id: tx.id, before: tx, after: asTransfer(tx, params, ctx.wallets), params });
+        continue;
+      }
+      // Merge: the expense becomes the transfer between the two wallets and the income goes (fee 0,
+      // as in mergeIntoTransfer: the two rows already moved the money).
+      const match = matches[0];
+      used.add(match.id);
+      const [expense, income] = tx.type === "EXPENSE" ? [tx, match] : [match, tx];
+      const params = { ...buildConvertParams(expense, income.wallet_id, 0), goal_id: null };
+      plan.changes.push(
+        { id: expense.id, before: expense, after: asTransfer(expense, params, ctx.wallets), params, mergedWith: income.id },
+        { id: income.id, before: income, after: null, params: null, mergedInto: expense.id },
+      );
+    }
+  }
 }
 
 /** Counts per skip reason, for a summary line. */
