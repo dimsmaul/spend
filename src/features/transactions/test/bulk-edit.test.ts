@@ -1,10 +1,9 @@
-import { describe, it, expect } from "bun:test";
-import { fakeSupabase } from "@/test/fakeSupabase";
+import { describe, it, expect, spyOn } from "bun:test";
+import { supabase } from "@/lib/supabase";
 import type { Transaction, Wallet } from "@/types";
 import type { CategoryRule } from "@/features/categories/rules";
 import { planBulkEdit, skipCounts, type BulkContext } from "../domain/bulk-plan";
 import { applyBulkEdit } from "../query/bulk-edit";
-import { createTransaction, fetchTransactions } from "../query/transactions";
 
 // Synthetic data only.
 const wallet = (id: string, currency = "IDR", goal_ids: string[] = []): Wallet =>
@@ -169,82 +168,154 @@ describe("bulk edit patches", () => {
   });
 });
 
-// Against the in-memory database: balances and budgets move as for single edits.
-const BCA = "11111111-1111-1111-1111-111111111111";
-const MANDIRI = "22222222-2222-2222-2222-222222222222";
-const balance = (id: string) => Number(fakeSupabase.tables.wallets.find((w) => w.id === id)!.balance);
-const spent = (id: string) => Number(fakeSupabase.tables.budgets.find((b) => b.id === id)!.spent_amount);
-const dbWallets = () => fakeSupabase.tables.wallets as unknown as Wallet[];
-
-function seedBudget(category: string, period = "2026-11") {
-  const row = { id: `b-${category}`, category, target_amount: 1_000_000, spent_amount: 0, period, color: null };
-  fakeSupabase.tables.budgets.push(row);
-  fakeSupabase.tables.categories.push({ id: `c-${category}`, name: category });
-  fakeSupabase.tables.budget_categories.push({ budget_id: row.id, category_id: `c-${category}` });
-  return row;
-}
-
-async function seedRows(n: number) {
-  const made: Transaction[] = [];
-  for (let i = 0; i < n; i++) {
-    made.push(
-      await createTransaction({ type: "EXPENSE", amount: 100 * (i + 1), category: "Snacks", description: `bulk ${i}`, wallet_id: BCA, date: "2026-11-10" }),
-    );
-  }
-  return made;
-}
-
-describe("applyBulkEdit", () => {
-  it("moves rows to another wallet and recategorises budgets, through updateTransaction", async () => {
-    const budget = seedBudget("Groceries");
-    const made = await seedRows(2);
-    const bca = balance(BCA);
-    const mandiri = balance(MANDIRI);
-    const plan = planBulkEdit(
-      { transactions: await fetchTransactions(), wallets: dbWallets() },
-      { ids: made.map((t) => t.id) },
-      { kind: "set", wallet_id: MANDIRI, category: "Groceries" },
-    );
-    const progress: number[] = [];
-    const result = await applyBulkEdit(plan, (done) => progress.push(done));
-    expect(result.error).toBeUndefined();
-    expect([...result.applied].sort()).toEqual(made.map((t) => t.id).sort());
-    expect(progress).toEqual([1, 2]);
-    expect(balance(BCA)).toBe(bca + 300);
-    expect(balance(MANDIRI)).toBe(mandiri - 300);
-    expect(spent(budget.id)).toBe(300);
+describe("bulk convert to transfer (planner)", () => {
+  // Wallet "b" is the other side. Synthetic rows only.
+  const plan = (rows: Transaction[], selected = rows.map((r) => r.id), over: Partial<BulkContext> = {}) =>
+    planBulkEdit(ctx(rows, over), { ids: selected }, { kind: "toTransfer", wallet_id: "b", admin_fee: 2500 });
+  const summary = (p: ReturnType<typeof plan>) => ({
+    changes: p.changes.map((c) => [c.id, c.params ? `${c.params.wallet_id}->${c.params.to_wallet_id} fee ${c.params.admin_fee}` : "delete", c.mergedWith ?? c.mergedInto ?? ""]),
+    skipped: p.skipped.map((s) => [s.tx.id, s.reason]),
   });
 
-  it("all-or-nothing: a failing update puts the earlier rows back", async () => {
-    const made = await seedRows(3);
-    const bca = balance(BCA);
-    const plan = planBulkEdit(
-      { transactions: await fetchTransactions(), wallets: dbWallets() },
-      { ids: made.map((t) => t.id) },
-      { kind: "set", wallet_id: MANDIRI },
-    );
-    // The third row disappears before it is reached.
-    fakeSupabase.tables.transactions = fakeSupabase.tables.transactions.filter((r) => r.id !== plan.changes[2].id);
-    const result = await applyBulkEdit(plan);
-    expect(result.applied).toEqual([]);
-    expect(result.error?.id).toBe(plan.changes[2].id);
-    expect(result.rollbackFailed).toEqual([]);
-    const after = await fetchTransactions();
-    expect(after.filter((t) => made.some((m) => m.id === t.id)).map((t) => t.wallet_id)).toEqual([BCA, BCA]);
-    expect(balance(BCA)).toBe(bca);
+  it("no match: a plain convert with the fee; an expense pays into b, an income comes from b; goals drop", () => {
+    const rows = [tx("e", { goal_id: "g1" }), tx("i", { type: "INCOME", amount: 700 })];
+    const p = plan(rows);
+    expect(summary(p).changes).toEqual([
+      ["e", "a->b fee 2500", ""],
+      ["i", "b->a fee 2500", ""],
+    ]);
+    expect(p.changes[0].params).toMatchObject({ type: "TRANSFER", goal_id: null });
+    expect(p.changes[0].after).toMatchObject({ type: "TRANSFER", to_wallet_id: "b", goal_id: null });
   });
 
-  it("deletes stop at the first failure and report what was deleted", async () => {
-    const made = await seedRows(3);
-    const plan = planBulkEdit(
-      { transactions: await fetchTransactions(), wallets: dbWallets() },
-      { ids: made.map((t) => t.id) },
-      { kind: "delete" },
+  it("a match in b within 3 days is merged: the expense becomes the transfer (fee 0), the income is deleted", () => {
+    const rows = [
+      tx("e", { date: "2026-05-10" }),
+      tx("m", { type: "INCOME", wallet_id: "b", date: "2026-05-12" }), // not selected
+      tx("far", { type: "INCOME", wallet_id: "b", date: "2026-05-20" }), // too far
+    ];
+    expect(summary(plan(rows, ["e"])).changes).toEqual([
+      ["e", "a->b fee 0", "m"],
+      ["m", "delete", "e"],
+    ]);
+  });
+
+  it("an income whose match is an expense in b: that expense becomes the transfer, the income goes", () => {
+    const rows = [tx("i", { type: "INCOME" }), tx("m", { wallet_id: "b" })];
+    expect(summary(plan(rows, ["i"])).changes).toEqual([
+      ["m", "b->a fee 0", "i"],
+      ["i", "delete", "m"],
+    ]);
+  });
+
+  it("two possible matches: skipped as ambiguous", () => {
+    const rows = [tx("e"), tx("m1", { type: "INCOME", wallet_id: "b" }), tx("m2", { type: "INCOME", wallet_id: "b", date: "2026-05-11" })];
+    expect(summary(plan(rows, ["e"]))).toEqual({ changes: [], skipped: [["e", "ambiguousMatch"]] });
+  });
+
+  it("a match is used once: the second row with the same amount is converted plainly", () => {
+    const rows = [tx("e1"), tx("e2", { date: "2026-05-09" }), tx("m", { type: "INCOME", wallet_id: "b" })];
+    expect(summary(plan(rows, ["e1", "e2"])).changes).toEqual([
+      ["e1", "a->b fee 0", "m"],
+      ["m", "delete", "e1"],
+      ["e2", "a->b fee 2500", ""],
+    ]);
+  });
+
+  it("both halves selected: merged once, the half in b is neither skipped nor converted again", () => {
+    const rows = [tx("m", { type: "INCOME", wallet_id: "b" }), tx("e")];
+    const p = plan(rows);
+    expect(summary(p)).toEqual({ changes: [["e", "a->b fee 0", "m"], ["m", "delete", "e"]], skipped: [] });
+  });
+
+  it("skips transfers, rows already in b and rows in another currency", () => {
+    const rows = [
+      tx("t", { type: "TRANSFER", to_wallet_id: "usd" }),
+      tx("inb", { wallet_id: "b" }),
+      tx("usd", { wallet_id: "usd", currency: "USD" }),
+    ];
+    expect(summary(plan(rows)).skipped).toEqual([
+      ["t", "transfer"],
+      ["usd", "walletCurrency"],
+      ["inb", "sameWallet"],
+    ]);
+  });
+
+  it("refuses an unknown wallet or a negative fee", () => {
+    const c = ctx([tx("e")]);
+    expect(() => planBulkEdit(c, { ids: ["e"] }, { kind: "toTransfer", wallet_id: "nope" })).toThrow("transactions.bulk.errors.unknownWallet");
+    expect(() => planBulkEdit(c, { ids: ["e"] }, { kind: "toTransfer", wallet_id: "b", admin_fee: -1 })).toThrow(
+      "transactions.bulk.errors.invalidFee",
     );
-    const result = await applyBulkEdit(plan, (done) => {
-      if (done === 1) fakeSupabase.failTable("transactions", "network down");
+  });
+});
+
+describe("applyBulkEdit: one database call", () => {
+  const rows = [tx("1"), tx("2", { category: "Food" }), tx("3")];
+  const update = planBulkEdit(ctx(rows), { filter: {} }, { kind: "set", category: "Food", date: "2026-06-01" });
+
+  it("sends every change in one rpc, updates as `set`, deletes as `delete`", async () => {
+    const rpc = spyOn(supabase, "rpc").mockResolvedValue({ data: 3, error: null } as any);
+    const progress: number[][] = [];
+    const result = await applyBulkEdit(update, (done, total) => progress.push([done, total]));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0]).toEqual([
+      "bulk_edit_transactions",
+      {
+        p_changes: [
+          { id: "1", op: "update", set: { category: "Food", date: "2026-06-01" } },
+          { id: "2", op: "update", set: { date: "2026-06-01" } },
+          { id: "3", op: "update", set: { category: "Food", date: "2026-06-01" } },
+        ],
+      },
+    ]);
+    expect(result).toEqual({ applied: ["1", "2", "3"], rollbackFailed: [] });
+    expect(progress).toEqual([[3, 3]]);
+
+    const merge = planBulkEdit(
+      ctx([tx("e"), tx("m", { type: "INCOME", wallet_id: "b" })]),
+      { ids: ["e"] },
+      { kind: "toTransfer", wallet_id: "b" },
+    );
+    await applyBulkEdit(merge);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[1][1]).toEqual({
+      p_changes: [
+        { id: "e", op: "update", set: { type: "TRANSFER", wallet_id: "a", to_wallet_id: "b", admin_fee: 0, goal_id: null } },
+        { id: "m", op: "delete" },
+      ],
     });
-    expect(result.applied).toEqual([plan.changes[0].id]);
-    expect(result.error).toEqual({ id: plan.changes[1].id, message: "network down" });
+  });
+
+  it("a refused call changes nothing and names the row", async () => {
+    spyOn(supabase, "rpc").mockResolvedValue({
+      data: null,
+      error: { message: "transactions.errors.walletCurrencyChange", details: "3", code: "P0001" },
+    } as any);
+    expect(await applyBulkEdit(update)).toEqual({
+      applied: [],
+      error: { id: "3", message: "transactions.errors.walletCurrencyChange" },
+      rollbackFailed: [],
+    });
+  });
+
+  it("the function missing on the server gives notDeployed, never a slow fallback", async () => {
+    const rpc = spyOn(supabase, "rpc").mockResolvedValue({
+      data: null,
+      error: { code: "PGRST202", message: "Could not find the function public.bulk_edit_transactions(p_changes)", details: null },
+    } as any);
+    const from = spyOn(supabase, "from");
+    from.mockClear();
+    const result = await applyBulkEdit(update);
+    expect(result.error?.message).toBe("transactions.bulk.errors.notDeployed");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("an empty plan sends nothing", async () => {
+    const rpc = spyOn(supabase, "rpc");
+    const empty = planBulkEdit(ctx(rows), { ids: [] }, { kind: "delete" });
+    expect(await applyBulkEdit(empty)).toEqual({ applied: [], rollbackFailed: [] });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

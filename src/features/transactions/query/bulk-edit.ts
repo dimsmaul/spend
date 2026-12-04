@@ -1,59 +1,48 @@
-// Bulk edit, applying half: carries out a plan from `planBulkEdit` through updateTransaction /
-// deleteTransaction, so wallet balances, goals and budgets move exactly as for a single edit.
-import type { UpdateTransactionParams } from "../types";
-import type { BulkChange, BulkPlan } from "../domain/bulk-plan";
-import { deleteTransaction, updateTransaction } from "./transactions";
+// Bulk edit, applying half: sends a plan from `planBulkEdit` to the database in one call
+// (bulk_edit_transactions, supabase/bulk-edit.sql). The database does per row what
+// updateTransaction / deleteTransaction do (wallet balances, goals) in one transaction, so a
+// failure anywhere keeps nothing, and a closed tab cannot leave half a batch.
+import { supabase } from "@/lib/supabase";
+import type { BulkPlan } from "../domain/bulk-plan";
 
 export interface BulkResult {
-  /** Ids saved and still saved: every change on success; on a failed update, [] (all undone); on a failed delete, the ones deleted before it. */
+  /** Ids changed: every change on success, [] on failure (the database kept nothing). */
   applied: string[];
-  /** The row that failed, with the error message (often an i18n key such as transactions.errors.walletCurrencyChange). */
+  /** The row that failed (when the database says), with the cause: often an i18n key such as transactions.errors.walletCurrencyChange. */
   error?: { id: string; message: string };
-  /** Updates that could not be undone after the failure: still edited. */
+  /** Always []: kept for callers written against the per-row version. */
   rollbackFailed: string[];
 }
 
-/** The update that puts a changed row back the way the plan saw it. */
-function undoParams(change: BulkChange): UpdateTransactionParams {
-  const { before, params } = change;
-  const undo: UpdateTransactionParams = { id: change.id };
-  for (const key of ["category", "description", "date", "type", "wallet_id", "goal_id"] as const) {
-    if (params && key in params) (undo as any)[key] = before[key] ?? null;
-  }
-  return undo;
-}
+/** The change list the database function takes. */
+export const toRpcChanges = (plan: BulkPlan) =>
+  plan.changes.map((c) => {
+    if (!c.params) return { id: c.id, op: "delete" as const };
+    const { id: _id, ...set } = c.params;
+    return { id: c.id, op: "update" as const, set };
+  });
 
-const message = (err: unknown) => (err instanceof Error && err.message ? err.message : "common.somethingWrong");
+/** PostgREST answers PGRST202 when the function is not in the database yet. */
+const isMissingFunction = (error: { code?: string; message?: string }) =>
+  error.code === "PGRST202" || /could not find the function/i.test(error.message ?? "");
 
-/**
- * Applies the plan's changes one at a time (they adjust the same wallet balances).
- * Updates are all-or-nothing: if one fails, the ones already saved are put back with an update to their
- * old values (a failure there is reported in `rollbackFailed`). The failing row itself is not undone:
- * updateTransaction writes the row before balances, so if it failed half-way its balances may need a check.
- * Deletes stop at the first failure and report what was deleted: a deleted row cannot be put back as it
- * was (createTransaction gives a new id, drops notes, and cannot recreate a transfer between currencies).
- */
+/** Applies the whole plan in one database call. Never throws; `onProgress` is called once, at the end. */
 export async function applyBulkEdit(
   plan: BulkPlan,
   onProgress?: (done: number, total: number) => void,
 ): Promise<BulkResult> {
-  const done: BulkChange[] = [];
   const total = plan.changes.length;
-  for (const change of plan.changes) {
-    try {
-      if (change.params) await updateTransaction(change.params);
-      else await deleteTransaction(change.id);
-    } catch (err) {
-      const error = { id: change.id, message: message(err) };
-      if (plan.patch.kind === "delete") return { applied: done.map((c) => c.id), error, rollbackFailed: [] };
-      const rollbackFailed: string[] = [];
-      for (const prev of done.reverse()) {
-        await updateTransaction(undoParams(prev)).catch(() => rollbackFailed.push(prev.id));
-      }
-      return { applied: [], error, rollbackFailed };
+  if (total === 0) return { applied: [], rollbackFailed: [] };
+  try {
+    const { error } = await supabase.rpc("bulk_edit_transactions", { p_changes: toRpcChanges(plan) });
+    if (error) {
+      const message = isMissingFunction(error) ? "transactions.bulk.errors.notDeployed" : error.message || "common.somethingWrong";
+      return { applied: [], error: { id: (error as { details?: string }).details ?? "", message }, rollbackFailed: [] };
     }
-    done.push(change);
-    onProgress?.(done.length, total);
+  } catch (err) {
+    const message = err instanceof Error && err.message ? err.message : "common.somethingWrong";
+    return { applied: [], error: { id: "", message }, rollbackFailed: [] };
   }
-  return { applied: done.map((c) => c.id), rollbackFailed: [] };
+  onProgress?.(total, total);
+  return { applied: plan.changes.map((c) => c.id), rollbackFailed: [] };
 }

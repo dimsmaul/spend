@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n/useI18n";
@@ -21,7 +22,10 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
   const { t } = useI18n();
   const { action, plan } = state;
   const skipped = plan ? Object.entries(skipCounts(plan)) : [];
-  const valueLabel = action === "wallet" ? t("transactions.bulk.pickWallet") : t("transactions.bulk.pickCategory");
+  const pickingWallet = action === "wallet" || action === "transfer";
+  const valueLabel = pickingWallet ? t("transactions.bulk.pickWallet") : t("transactions.bulk.pickCategory");
+  const merges = plan?.changes.filter((c) => c.mergedWith).length ?? 0;
+  const converts = plan?.changes.filter((c) => c.params?.type === "TRANSFER" && !c.mergedWith).length ?? 0;
 
   return (
     <Dialog open={!!action} onOpenChange={(open) => !open && state.close()}>
@@ -34,7 +38,7 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
             </DialogHeader>
 
             <div className="space-y-3 py-2 text-sm">
-              {(action === "category" || action === "wallet") && (
+              {(action === "category" || pickingWallet) && (
                 <Field className="gap-1">
                   <FieldLabel htmlFor="bulk-value" className="text-xs font-medium text-muted-foreground">
                     {valueLabel}
@@ -42,11 +46,11 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
                   <Select value={state.value} onValueChange={(v) => v && state.setValue(String(v))}>
                     <SelectTrigger id="bulk-value" aria-label={valueLabel}>
                       <SelectValue placeholder={valueLabel}>
-                        {action === "wallet" ? wallets.find((w) => w.id === state.value)?.name : state.value}
+                        {pickingWallet ? wallets.find((w) => w.id === state.value)?.name : state.value}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {action === "wallet"
+                      {pickingWallet
                         ? wallets.map((w) => (
                             <SelectItem key={w.id} value={w.id}>
                               {w.name}
@@ -70,6 +74,23 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
                 </Field>
               )}
 
+              {action === "transfer" && (
+                <Field className="gap-1">
+                  <FieldLabel htmlFor="bulk-fee" className="text-xs font-medium text-muted-foreground">
+                    {t("transactions.convert.adminFee")}
+                  </FieldLabel>
+                  <Input
+                    id="bulk-fee"
+                    type="number"
+                    min="0"
+                    value={state.fee}
+                    onChange={(e) => state.setFee(e.target.value)}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">{t("transactions.bulk.transferHint")}</p>
+                </Field>
+              )}
+
               {state.planError && <p className="text-xs text-destructive">{state.planError}</p>}
 
               {plan && (
@@ -77,10 +98,13 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
                   <p className="font-medium">
                     {plan.changes.length === 0
                       ? t("transactions.bulk.nothing")
-                      : t(action === "delete" ? "transactions.bulk.willDelete" : "transactions.bulk.willChange", {
-                          count: plan.changes.length,
-                        })}
+                      : action === "transfer"
+                        ? t("transactions.bulk.willTransfer", { converts, merges })
+                        : t(action === "delete" ? "transactions.bulk.willDelete" : "transactions.bulk.willChange", {
+                            count: plan.changes.length,
+                          })}
                   </p>
+                  {merges > 0 && <p className="text-xs text-muted-foreground">{t("transactions.bulk.mergeNote")}</p>}
                   {skipped.map(([reason, count]) => (
                     <p key={reason} className="text-xs text-muted-foreground">
                       {t(`transactions.bulk.skip.${reason}`, { count })}
@@ -111,9 +135,7 @@ export const BulkEditDialog: React.FC<BulkEditDialogProps> = ({ state, wallets, 
                 data-testid="bulk-apply"
               >
                 {state.applying && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                {state.progress
-                  ? t("transactions.bulk.applying", { done: state.progress.done, total: state.progress.total })
-                  : t("transactions.bulk.apply")}
+                {t(state.applying ? "transactions.bulk.applying" : "transactions.bulk.apply")}
               </Button>
             </DialogFooter>
           </>

@@ -4,14 +4,15 @@ import type { Transaction } from "@/types";
 import type { BulkPatch, BulkPlan } from "../domain/bulk-plan";
 import { useBulkEdit } from "./use-bulk-edit";
 
-export type BulkAction = "category" | "wallet" | "date" | "rules" | "delete";
+export type BulkAction = "category" | "wallet" | "date" | "rules" | "transfer" | "delete";
 
-function patchFor(action: BulkAction, value: string): BulkPatch | null {
+function patchFor(action: BulkAction, value: string, fee: string): BulkPatch | null {
   if (action === "rules") return { kind: "applyRules" };
   if (action === "delete") return { kind: "delete" };
   if (!value) return null;
   if (action === "category") return { kind: "set", category: value };
   if (action === "wallet") return { kind: "set", wallet_id: value };
+  if (action === "transfer") return { kind: "toTransfer", wallet_id: value, admin_fee: fee ? Number(fee) : 0 };
   return { kind: "set", date: value };
 }
 
@@ -38,9 +39,9 @@ export function useBulkSelect(shown: Transaction[]) {
   const [action, setAction] = useState<BulkAction | null>(null);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [fee, setFee] = useState("");
 
-  const patch = action ? patchFor(action, value) : null;
+  const patch = action ? patchFor(action, value, fee) : null;
   let plan: BulkPlan | null = null;
   let planError: string | null = null;
   if (patch && bulk.ready) {
@@ -54,6 +55,7 @@ export function useBulkSelect(shown: Transaction[]) {
   const open = (next: BulkAction) => {
     setAction(next);
     setValue("");
+    setFee("");
     setError(null);
   };
   const close = () => {
@@ -65,24 +67,14 @@ export function useBulkSelect(shown: Transaction[]) {
   const apply = async () => {
     if (!plan || plan.changes.length === 0 || bulk.isApplying) return;
     setError(null);
-    setProgress({ done: 0, total: plan.changes.length });
-    const result = await bulk.apply(plan, (done, total) => setProgress({ done, total }));
-    setProgress(null);
-    if (!result.error) {
-      setAction(null);
-      clear();
+    // One database call, all or nothing: on failure nothing changed and the selection stays.
+    const result = await bulk.apply(plan);
+    if (result.error) {
+      setError(t("transactions.bulk.failed", { error: t(result.error.message) }));
       return;
     }
-    const reason = t(result.error.message);
-    const lines = [
-      plan.patch.kind === "delete"
-        ? t("transactions.bulk.failedDelete", { count: result.applied.length, error: reason })
-        : t("transactions.bulk.failedUpdate", { error: reason }),
-    ];
-    if (result.rollbackFailed.length) lines.push(t("transactions.bulk.rollbackFailed", { count: result.rollbackFailed.length }));
-    setError(lines.join(" "));
-    // Deleted rows are gone: keep only what is still there selected.
-    toggle(result.applied, false);
+    setAction(null);
+    clear();
   };
 
   return {
@@ -100,10 +92,11 @@ export function useBulkSelect(shown: Transaction[]) {
     action,
     value,
     setValue,
+    fee,
+    setFee,
     plan,
     planError,
     error,
-    progress,
     applying: bulk.isApplying,
     open,
     close,
