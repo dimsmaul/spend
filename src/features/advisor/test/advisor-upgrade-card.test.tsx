@@ -10,6 +10,7 @@ import * as rulesApi from "@/features/categories/query/rules";
 import * as goalsApi from "@/features/goals/query/goals";
 import * as txApi from "@/features/transactions/query/transactions";
 import * as walletsApi from "@/features/wallets/query/wallets";
+import { supabase } from "@/lib/supabase";
 import type { Transaction, Wallet } from "@/types";
 import { buildContext, type RefMap } from "../domain/context";
 import * as advisorApi from "../query/advisor";
@@ -56,6 +57,8 @@ function setup(reply: string, transactions: Transaction[] = []) {
   spyOn(goalsApi, "fetchGoals").mockResolvedValue([]);
   spyOn(categoriesApi, "fetchCategories").mockResolvedValue([{ id: "c1", name: "Food" }, { id: "c2", name: "Transport" }] as any);
   const updated = spyOn(txApi, "updateTransaction").mockResolvedValue({} as any);
+  // A bulk edit is one database call; this fake keeps nothing.
+  const rpc = spyOn(supabase, "rpc").mockResolvedValue({ data: null, error: null } as any);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <I18nProvider>
@@ -63,8 +66,11 @@ function setup(reply: string, transactions: Transaction[] = []) {
       </I18nProvider>
     </QueryClientProvider>,
   );
-  return { saved, updated };
+  return { saved, updated, rpc };
 }
+
+/** What the one bulk call was asked to do, per row. */
+const sent = (rpc: { mock: { calls: any[][] } }) => rpc.mock.calls.map(([name, args]) => [name, args.p_changes]);
 
 async function ask(text: string) {
   const box = screen.getByRole("textbox") as HTMLTextAreaElement;
@@ -89,7 +95,7 @@ test("a bulk edit shows the engine's preview, saves nothing until Confirm, then 
     row("d", { type: "TRANSFER", to_wallet_id: "w-b" }), // a transfer keeps its category
     row("e", { date: "2026-12-01" }), // outside the dates
   ];
-  const { saved, updated } = setup(
+  const { saved, rpc } = setup(
     `Re-tagging rides.\n<bulk>\n{"filter":{"from":"2026-11-01","to":"2026-11-30","q":"ride"},"set":{"category":"Transport"}}\n</bulk>`,
     rows,
   );
@@ -99,49 +105,88 @@ test("a bulk edit shows the engine's preview, saves nothing until Confirm, then 
   expect(screen.getByText("1 transfers skipped: their category, type and wallets stay as they are.")).toBeDefined();
   expect(screen.getByText("1 skipped: already set.")).toBeDefined();
   expect(screen.getAllByText(/Food → Transport/)).toHaveLength(2);
-  expect(updated).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
 
   await confirm();
   await waitFor(() => expect(saved.mock.calls.at(-1)?.[0].text).toBe("Changed 2 transactions."));
-  expect(updated.mock.calls.map(([params]) => [params.id, params.category])).toEqual([
-    ["a", "Transport"],
-    ["b", "Transport"],
+  expect(sent(rpc)).toEqual([
+    [
+      "bulk_edit_transactions",
+      [
+        { id: "a", op: "update", set: expect.objectContaining({ category: "Transport" }) },
+        { id: "b", op: "update", set: expect.objectContaining({ category: "Transport" }) },
+      ],
+    ],
   ]);
 });
 
-test("a bulk edit that fails is put back and stays on the card", async () => {
-  const { updated, saved } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"category":"Transport"}}</bulk>`, [row("a"), row("b")]);
-  updated.mockImplementation((async (params: { id: string }) => {
-    if (params.id === "b") throw new Error("db down");
-    return {} as any;
-  }) as any);
+test("a bulk edit the database refuses keeps nothing and stays on the card", async () => {
+  const { rpc, saved } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"category":"Transport"}}</bulk>`, [row("a"), row("b")]);
+  rpc.mockResolvedValue({ data: null, error: { message: "db down", details: "b" } } as any);
   await ask("tag rides");
   await waitFor(() => expect(screen.getByText("2 transactions match; 2 will change:")).toBeDefined());
   await confirm();
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("the earlier changes were undone: db down"));
-  // "a" was saved, then put back to Food.
-  expect(updated.mock.calls.map(([p]) => [p.id, p.category])).toEqual([
-    ["a", "Transport"],
-    ["b", "Transport"],
-    ["a", "Food"],
-  ]);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("db down"));
   expect(saved.mock.calls.some(([m]) => m.text.startsWith("Changed"))).toBe(false);
   expect(screen.getByRole("button", { name: "Confirm" })).toBeDefined();
 });
 
+test("a bulk edit says so when the database function is not deployed yet", async () => {
+  const { rpc } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"category":"Transport"}}</bulk>`, [row("a")]);
+  rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function" } } as any);
+  await ask("tag rides");
+  await waitFor(() => expect(screen.getByText("1 transactions match; 1 will change:")).toBeDefined());
+  await confirm();
+  await waitFor(() => expect(screen.getByRole("alert")).toBeDefined());
+  const shown = screen.getByRole("alert").textContent ?? "";
+  expect(shown).not.toContain("transactions.bulk.errors.notDeployed");
+  expect(shown).not.toContain("Could not find the function");
+});
+
+test("turning moves into transfers merges a row with its other half and converts the rest", async () => {
+  const rows = [
+    row("out", { description: "To Beta" }), // its other half is in Beta: merged
+    row("in", { type: "INCOME", wallet_id: "w-b", wallet_name: "Beta", date: "2026-11-11", description: "From Alpha" }),
+    row("solo", { amount: 70, description: "Cash out" }), // no other half: converted
+    row("there", { wallet_id: "w-b", wallet_name: "Beta", description: "Already Beta" }), // already in Beta: skipped
+  ];
+  const { rpc, saved } = setup(
+    `<bulk>{"filter":{"wallets":["Alpha"],"from":"2026-11-01","to":"2026-11-30"},"set":{"transfer":"Beta","fee":5}}</bulk>`,
+    rows,
+  );
+  await ask("my Alpha to Beta moves this month were transfers");
+
+  await waitFor(() => expect(screen.getByText(/merged with their other half/)).toBeDefined());
+  expect(screen.getByText(/1 merged with their other half and 1 turned into transfers/)).toBeDefined();
+  expect(screen.getByText(/merged with "From Alpha" \(Beta\) into one transfer Alpha → Beta/)).toBeDefined();
+  expect(screen.getByText(/becomes a transfer Alpha → Beta/)).toBeDefined();
+  expect(screen.getByText(/removed: merged into the transfer above/)).toBeDefined();
+  expect(rpc).not.toHaveBeenCalled();
+
+  await confirm();
+  await waitFor(() => expect(saved.mock.calls.at(-1)?.[0].text).toStartWith("Changed"));
+  const [[name, changes]] = sent(rpc);
+  expect(name).toBe("bulk_edit_transactions");
+  const byId = Object.fromEntries(changes.map((c: any) => [c.id, c]));
+  expect(byId.out).toMatchObject({ op: "update", set: { type: "TRANSFER", to_wallet_id: "w-b", admin_fee: 0 } });
+  expect(byId.in).toEqual({ id: "in", op: "delete" });
+  expect(byId.solo).toMatchObject({ op: "update", set: { type: "TRANSFER", to_wallet_id: "w-b", admin_fee: 5 } });
+  expect(byId.there).toBeUndefined();
+});
+
 test("a bulk wallet move skips rows that would change currency and shows the new wallet", async () => {
-  const { updated } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"wallet":"Beta"}}</bulk>`, [row("a"), row("u", { wallet_id: "w-u", wallet_name: "Dollars", currency: "USD" })]);
+  const { rpc } = setup(`<bulk>{"filter":{"q":"ride"},"set":{"wallet":"Beta"}}</bulk>`, [row("a"), row("u", { wallet_id: "w-u", wallet_name: "Dollars", currency: "USD" })]);
   await ask("move rides to Beta");
   await waitFor(() => expect(screen.getByText("2 transactions match; 1 will change:")).toBeDefined());
   expect(screen.getByText(/Alpha → Beta/)).toBeDefined();
   expect(screen.getByText("1 skipped: that wallet uses another currency.")).toBeDefined();
   await confirm();
-  await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
-  expect(updated.mock.calls[0][0]).toMatchObject({ id: "a", wallet_id: "w-b" });
+  await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+  expect(sent(rpc)[0][1]).toEqual([{ id: "a", op: "update", set: expect.objectContaining({ wallet_id: "w-b" }) }]);
 });
 
 test("re-applying category rules uses the user's rules and skips rows none matches", async () => {
-  const { updated } = setup(`<bulk>{"filter":{"from":"2026-11-01","to":"2026-11-30"},"set":{"rules":true}}</bulk>`, [
+  const { rpc } = setup(`<bulk>{"filter":{"from":"2026-11-01","to":"2026-11-30"},"set":{"rules":true}}</bulk>`, [
     row("a"),
     row("n", { description: "Groceries" }),
   ]);
@@ -150,8 +195,8 @@ test("re-applying category rules uses the user's rules and skips rows none match
   await waitFor(() => expect(screen.getByText("2 transactions match; 1 will change:")).toBeDefined());
   expect(screen.getByText("1 skipped: no category rule matches.")).toBeDefined();
   await confirm();
-  await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
-  expect(updated.mock.calls[0][0]).toMatchObject({ id: "a", category: "Transport" });
+  await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+  expect(sent(rpc)[0][1]).toEqual([{ id: "a", op: "update", set: expect.objectContaining({ category: "Transport" }) }]);
 });
 
 test("a bulk edit naming an unknown wallet offers nothing to confirm", async () => {

@@ -159,6 +159,13 @@ describe("parsing a bulk block", () => {
       patch: { kind: "set", wallet_id: "w-b" },
     });
     expect(toEngine({ filter: { categories: ["Food"] }, set: { rules: true } }, wallets)).toMatchObject({ patch: { kind: "applyRules" } });
+    expect(toEngine({ filter: { wallets: ["Alpha"] }, set: { transfer: "beta", fee: 5 } }, wallets)).toMatchObject({
+      patch: { kind: "toTransfer", wallet_id: "w-b", admin_fee: 5 },
+    });
+    expect(toEngine({ filter: { wallets: ["Alpha"] }, set: { transfer: "Beta" } }, wallets)).toMatchObject({
+      patch: { kind: "toTransfer", wallet_id: "w-b" },
+    });
+    expect(toEngine({ filter: { q: "x" }, set: { transfer: "Gamma" } }, wallets)).toMatchObject({ ok: false, params: { name: "Gamma" } });
     expect(toEngine({ filter: { wallets: ["Gamma"] }, set: { category: "T" } }, wallets)).toEqual({
       ok: false,
       error: "advisor.action.unknownWallet",

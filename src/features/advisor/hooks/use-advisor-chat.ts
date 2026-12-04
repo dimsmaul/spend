@@ -243,8 +243,8 @@ export function useAdvisorChat() {
   };
 
   /**
-   * Applies the bulk plan the card showed. The engine never throws: updates are all-or-nothing (put back
-   * on a failure), so a failed plan stays on the card to try again.
+   * Applies the bulk plan the card showed, in one database call. It never throws and keeps nothing on a
+   * failure, so a failed plan stays on the card to try again.
    */
   const applyBulk = async (plan: BulkPlan) => {
     setApplying(true);
@@ -252,17 +252,8 @@ export function useAdvisorChat() {
     try {
       const result = await applyBulkEdit(plan);
       if (result.error) {
-        const reason = t(result.error.message);
-        setApplyError(
-          [
-            plan.patch.kind === "delete"
-              ? t("transactions.bulk.failedDelete", { count: String(result.applied.length), error: reason })
-              : t("transactions.bulk.failedUpdate", { error: reason }),
-            result.rollbackFailed.length ? t("transactions.bulk.rollbackFailed", { count: String(result.rollbackFailed.length) }) : "",
-          ]
-            .filter(Boolean)
-            .join(" "),
-        );
+        // One database call: a failure keeps nothing (a missing function says it is not deployed).
+        setApplyError(t("transactions.bulk.failedUpdate", { error: t(result.error.message) }));
         return;
       }
       setOffer(null);

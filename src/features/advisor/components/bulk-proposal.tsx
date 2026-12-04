@@ -2,7 +2,7 @@ import React from "react";
 import { useI18n } from "@/i18n";
 import { skipCounts, useBulkEdit, type BulkPlan, type BulkSkipReason } from "@/features/transactions";
 import { useWallets } from "@/features/wallets/query/queries";
-import type { Transaction } from "@/types";
+import type { Transaction, Wallet } from "@/types";
 import type { BulkRequest } from "../domain/actions";
 import { toEngine } from "../domain/bulk";
 
@@ -26,7 +26,8 @@ interface Props {
 }
 
 /**
- * A bulk edit's preview from the engine: which rows change and how, and which are skipped and why.
+ * A bulk edit's preview from the engine: which rows change and how (for transfers: merged with their
+ * other half, or converted), and which are skipped and why.
  * The plan shown is the one applied on Confirm.
  */
 export const BulkProposal: React.FC<Props> = ({ bulk, shell, onConfirm }) => {
@@ -46,14 +47,33 @@ export const BulkProposal: React.FC<Props> = ({ bulk, shell, onConfirm }) => {
   }
 
   const skips = Object.entries(skipCounts(plan)) as [BulkSkipReason, number][];
+  const toTransfer = plan.patch.kind === "toTransfer";
+  const name = (id?: string | null) => (wallets.data ?? []).find((w: Wallet) => w.id === id)?.name ?? "-";
+  const byId = new Map(plan.changes.map((c) => [c.id, c.before]));
+  // A merge is two changes: the row that becomes the transfer, and its other half, which is deleted.
+  const what = ({ before, after, mergedWith, mergedInto }: BulkPlan["changes"][number]) => {
+    if (!toTransfer) return diff(before, after);
+    if (mergedInto) return t("advisor.action.bulkDeleted");
+    const ends = { from: name(after?.wallet_id), to: name(after?.to_wallet_id) };
+    if (!mergedWith) return t("advisor.action.bulkConverted", ends);
+    const other = byId.get(mergedWith);
+    return t("advisor.action.bulkMerged", { ...ends, other: other?.description || other?.category || "-", wallet: name(other?.wallet_id) });
+  };
+  const summary = toTransfer
+    ? t("advisor.action.bulkTransferSummary", {
+        selected: String(plan.selected),
+        merges: String(plan.changes.filter((c) => c.mergedWith).length),
+        converts: String(plan.changes.filter((c) => c.params?.type === "TRANSFER" && !c.mergedWith).length),
+      })
+    : t("advisor.action.bulkSummary", { selected: String(plan.selected), count: String(plan.changes.length) });
   const body = (
     <>
-      <p>{t("advisor.action.bulkSummary", { selected: String(plan.selected), count: String(plan.changes.length) })}</p>
+      <p>{summary}</p>
       {plan.changes.length > 0 && (
         <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-          {plan.changes.slice(0, SHOWN).map(({ id, before, after }) => (
-            <li key={id}>
-              <span className="text-muted-foreground">{before.date}</span> {before.description || before.category}: {diff(before, after)}
+          {plan.changes.slice(0, SHOWN).map((change) => (
+            <li key={change.id}>
+              <span className="text-muted-foreground">{change.before.date}</span> {change.before.description || change.before.category}: {what(change)}
             </li>
           ))}
           {plan.changes.length > SHOWN && (
