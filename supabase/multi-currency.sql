@@ -3,6 +3,12 @@
 -- inbox-approve.sql, and BEFORE deploying the app version that reads these columns.
 -- Safe to run again. Everything runs in one database transaction: all or nothing.
 --
+-- Check first: SELECT currency, count(*) FROM wallets GROUP BY 1;
+-- Every wallet should be in the base currency (IDR). Until now the app wrote IDR for every wallet
+-- and treated every amount as rupiah, so a wallet showing another code holds rupiah amounts: set it
+-- back first (UPDATE wallets SET currency = 'IDR' WHERE currency <> 'IDR';), or this stops with
+-- transactions.errors.noRate, as no rates exist yet.
+--
 -- Each wallet has a currency (wallets.currency). Every transaction keeps its amount in its
 -- wallet's currency and, filled by a trigger:
 --   currency     the wallet's currency
@@ -122,8 +128,8 @@ CREATE TRIGGER transactions_fx
     FOR EACH ROW EXECUTE FUNCTION public.transactions_fx();
 
 -- 4. Existing rows: the trigger fills them in (a NULL rate means "look it up"). Rows of wallets
---    in the base currency get rate 1. If a wallet in another currency already has rows and no
---    rates are loaded yet, this stops with transactions.errors.noRate: run fx-rates, then again.
+--    in the base currency get rate 1. A wallet in another currency with rows stops this with
+--    transactions.errors.noRate and nothing is kept: see the check at the top of this file.
 UPDATE public.transactions SET fx_rate = NULL WHERE base_amount IS NULL;
 
 ALTER TABLE public.transactions ALTER COLUMN currency SET NOT NULL;

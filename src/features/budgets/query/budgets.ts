@@ -59,7 +59,8 @@ async function computeSpent(budgets: Array<{ id: string; period: string }>): Pro
 
   const { data: txs, error: tErr } = await supabase
     .from("transactions")
-    .select("amount, base_amount, date, category")
+    // "*": base_amount only exists once multi-currency.sql is applied; without it, amount is used
+    .select("*")
     .eq("type", "EXPENSE")
     .in("category", names);
   if (tErr) fail(tErr);

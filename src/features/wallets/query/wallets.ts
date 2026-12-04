@@ -196,7 +196,7 @@ export async function transferBetweenWallets(params: {
       admin_fee: fee,
       date: new Date().toISOString().split("T")[0],
     })
-    .select("id, to_amount")
+    .select() // to_amount only exists once multi-currency.sql is applied
     .single();
   if (error) fail(error);
   // The database keeps to_amount only between currencies; otherwise the same amount arrives.
