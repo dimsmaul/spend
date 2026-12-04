@@ -9,6 +9,9 @@ export interface Transaction {
   date: string;
   wallet_id: string;
   wallet_name?: string;
+  /** TRANSFER only: the wallet that receives `amount` (wallet_id is the one that pays amount + admin_fee). */
+  to_wallet_id?: string | null;
+  admin_fee?: number;
   receipt_url?: string | null;
   goal_id?: string | null;
   goal_name?: string | null;

@@ -5,15 +5,26 @@ interface SignedAmountProps {
   type: string;
   amount: number;
   className?: string;
+  /** Which way the money moves for the wallet being looked at; a transfer is neutral unless this says so. */
+  flow?: "in" | "out";
 }
 
-/** A transaction amount with its sign: income "+…" in green, everything else "-…" in red. */
-export const SignedAmount: React.FC<SignedAmountProps> = ({ type, amount, className = "" }) => {
+/**
+ * A transaction amount with its sign: income "+…" in green, expense "-…" in red. A transfer is neutral
+ * (money only moves between the user's wallets) unless `flow` says it is a credit or a debit for one wallet.
+ */
+export const SignedAmount: React.FC<SignedAmountProps> = ({ type, amount, className = "", flow }) => {
   const { formatCurrency } = useI18n();
-  const income = type === "INCOME";
+  const direction = flow ?? (type === "INCOME" ? "in" : type === "TRANSFER" ? null : "out");
+  const color =
+    direction === "in"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : direction === "out"
+        ? "text-red-600 dark:text-red-400"
+        : "text-muted-foreground";
   return (
-    <span className={`${income ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"} ${className}`}>
-      {income ? "+" : "-"}
+    <span className={`${color} ${className}`}>
+      {direction === "in" ? "+" : direction === "out" ? "-" : ""}
       {formatCurrency(amount)}
     </span>
   );

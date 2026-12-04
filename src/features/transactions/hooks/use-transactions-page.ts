@@ -8,6 +8,9 @@ import { useTransactionLookups } from "./use-transaction-lookups";
 import { useCreateTransactionForm } from "./use-create-transaction-form";
 import { useEditTransactionForm } from "./use-edit-transaction-form";
 import { useScanReceipt } from "./use-scan-receipt";
+import { useConvertTransfer } from "./use-convert-transfer";
+import { useRecurringForm } from "@/features/recurring/hooks/use-recurring-form";
+import type { Transaction } from "@/types";
 
 /** View-model of the transactions page: list, filter, view mode, dialogs. */
 export function useTransactionsPage() {
@@ -26,6 +29,23 @@ export function useTransactionsPage() {
   const createForm = useCreateTransactionForm(wallets, goals, initialAction === "add");
   const scan = useScanReceipt(wallets, goals, initialAction === "scan");
   const editForm = useEditTransactionForm(wallets, goals);
+  const recurringForm = useRecurringForm(wallets);
+  const convert = useConvertTransfer(wallets, transactions);
+
+  // These act on the saved transaction, so the edit dialog (and its unsaved changes) is closed first.
+  const makeRecurring = (tx: Transaction) => {
+    editForm.close();
+    recurringForm.openFromTransaction(tx);
+  };
+  const convertToTransfer = (tx: Transaction) => {
+    editForm.close();
+    convert.open(tx);
+  };
+  const revertTransfer = async (tx: Transaction, as: "EXPENSE" | "INCOME") => {
+    const error = await convert.revert(tx, as);
+    if (error) editForm.setError(error);
+    else editForm.close();
+  };
 
   const filteredTransactions = transactions.filter((t) => filter === "ALL" || t.type === filter);
 
@@ -59,6 +79,11 @@ export function useTransactionsPage() {
     createForm,
     scan,
     editForm,
+    recurringForm,
+    convert,
+    makeRecurring,
+    convertToTransfer,
+    revertTransfer,
     deleteTransaction,
     isDeleting: (txId: string) =>
       deletingIds.includes(txId) || (deleteMutation.isPending && deletingIds.length === 0),

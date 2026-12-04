@@ -6,9 +6,11 @@ import { SignedAmount } from "@/components/signed-amount";
 
 interface WalletHistoryProps {
   transactions: Transaction[];
+  /** the wallet whose history this is: a transfer is a credit when it is the destination, a debit otherwise */
+  walletId?: string;
 }
 
-export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) => {
+export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, walletId }) => {
   const { t } = useI18n();
 
   return (
@@ -21,11 +23,13 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) =>
         </div>
       ) : (
         <div className="divide-y divide-border rounded-lg border bg-card">
-          {transactions.map((tx) => (
+          {transactions.map((tx) => {
+            const credit = tx.type === "INCOME" || (tx.type === "TRANSFER" && !!walletId && tx.to_wallet_id === walletId);
+            return (
             <div key={tx.id} className="flex items-center justify-between p-3.5 hover:bg-muted/40 transition-colors">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-md border bg-muted">
-                  {tx.type === "INCOME" ? (
+                  {credit ? (
                     <ArrowDownLeft className="h-4 w-4 text-emerald-500" />
                   ) : (
                     <ArrowUpRight className="h-4 w-4 text-rose-500" />
@@ -48,10 +52,16 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions }) =>
               </div>
 
               <div className="text-right">
-                <SignedAmount type={tx.type} amount={tx.amount} className="text-sm font-semibold" />
+                <SignedAmount
+                  type={tx.type}
+                  amount={tx.amount}
+                  flow={tx.type === "TRANSFER" ? (credit ? "in" : "out") : undefined}
+                  className="text-sm font-semibold"
+                />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
