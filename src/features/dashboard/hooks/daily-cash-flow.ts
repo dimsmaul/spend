@@ -1,4 +1,5 @@
 import type { Transaction } from "@/types";
+import { baseAmount } from "@/features/currency/money";
 
 export interface CashFlowPoint {
   /** YYYY-MM-DD for days, YYYY-MM for months. */
@@ -47,8 +48,8 @@ export function cashFlowSeries(
   for (const tx of transactions) {
     const point = points.get(key(tx.date.slice(0, 10)));
     if (!point) continue;
-    if (tx.type === "INCOME") point.income += tx.amount;
-    else if (tx.type === "EXPENSE") point.expense += tx.amount;
+    if (tx.type === "INCOME") point.income += baseAmount(tx);
+    else if (tx.type === "EXPENSE") point.expense += baseAmount(tx);
   }
   return { bucket, points: [...points.values()] };
 }

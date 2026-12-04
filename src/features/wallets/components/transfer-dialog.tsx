@@ -57,11 +57,14 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ state }) => {
               control={form.control}
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="transfer-amount">{t("wallets.transfer.amount")}</FieldLabel>
+                  <FieldLabel htmlFor="transfer-amount">
+                    {t("wallets.transfer.amount", { currency: state.fromCurrency })}
+                  </FieldLabel>
                   <Input
                     {...field}
                     id="transfer-amount"
                     type="number"
+                    step="any"
                     aria-invalid={fieldState.invalid}
                     placeholder={t("wallets.transfer.amountPlaceholder")}
                     autoComplete="off"
@@ -71,12 +74,36 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ state }) => {
               )}
             />
 
+            {state.crossCurrency && (
+              <Controller
+                name="toAmount"
+                control={form.control}
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel htmlFor="transfer-to-amount">
+                      {t("wallets.transfer.received", { currency: state.toCurrency })}
+                    </FieldLabel>
+                    <Input {...field} id="transfer-to-amount" type="number" step="any" autoComplete="off" />
+                    <p className="text-xs text-muted-foreground">
+                      {state.impliedRate
+                        ? t("wallets.transfer.rate", {
+                            from: state.fromCurrency,
+                            to: state.toCurrency,
+                            rate: state.impliedRate.toLocaleString(undefined, { maximumSignificantDigits: 6 }),
+                          })
+                        : t("wallets.transfer.receivedHint")}
+                    </p>
+                  </Field>
+                )}
+              />
+            )}
+
             <Controller
               name="fee"
               control={form.control}
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="transfer-fee">{t("wallets.transfer.fee")}</FieldLabel>
+                  <FieldLabel htmlFor="transfer-fee">{t("wallets.transfer.fee", { currency: state.fromCurrency })}</FieldLabel>
                   <Input
                     {...field}
                     id="transfer-fee"

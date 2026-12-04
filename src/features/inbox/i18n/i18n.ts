@@ -40,6 +40,7 @@ export const en: TranslationDictionary = {
     pdfErrors: {
       bcaOnly: "PDF import supports BCA e-Statements only. Choose BCA, or import a CSV.",
       pickWallet: "Choose the wallet these transactions belong to.",
+      rupiahWallet: "A BCA statement is in rupiah. Pick a rupiah wallet.",
       password: "This PDF is password-protected. Save an unprotected copy and try again.",
       unreadable: "This PDF could not be opened.",
       notBca: "This does not look like a BCA e-Statement (no account number or period found).",
@@ -96,6 +97,7 @@ export const id: TranslationDictionary = {
     pdfErrors: {
       bcaOnly: "Import PDF hanya untuk e-Statement BCA. Pilih BCA, atau import CSV.",
       pickWallet: "Pilih dompet untuk transaksi ini.",
+      rupiahWallet: "Rekening koran BCA dalam rupiah. Pilih dompet rupiah.",
       password: "PDF ini dilindungi kata sandi. Simpan salinan tanpa kata sandi lalu coba lagi.",
       unreadable: "PDF ini tidak bisa dibuka.",
       notBca: "Ini tidak terlihat seperti e-Statement BCA (nomor rekening atau periode tidak ditemukan).",

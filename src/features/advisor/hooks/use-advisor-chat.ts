@@ -19,6 +19,7 @@ import { askAdvisor, loadContextData } from "../query/ask-advisor";
 import { createSession } from "../query/advisor";
 import { messagesQuery, useAdvisorMessages, useSendAdvisorMessage, type SessionChoice } from "../query/queries";
 import { messageSchema, type MessageValues } from "../validation/message-schemas";
+import { useCurrencyStore } from "@/stores/currencyStore";
 
 /** An answer that was saved, with what its refs point at. */
 interface Answered {
@@ -101,7 +102,7 @@ export function useAdvisorChat() {
       const records = buildContext(kinds, await loadContextData(kinds, period), period, todayLocal(), refs);
       const context = [
         // A statement often prints day and month only.
-        records || (file ? todayLine(todayLocal()) : ""),
+        records || (file ? todayLine(todayLocal(), useCurrencyStore.getState().base) : ""),
         file?.text ? attachedSection(file) : "",
       ]
         .filter(Boolean)

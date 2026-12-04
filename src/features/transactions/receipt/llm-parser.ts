@@ -370,11 +370,11 @@ export function normalizeDate(dateStr?: string): string {
 }
 
 /**
- * Parses number strings (handles IDR thousands separator dots or commas).
+ * Parses number strings (handles IDR thousands separator dots or commas), to the cent.
  */
 export function normalizePrice(value: any): number {
   if (typeof value === "number") {
-    return Math.max(0, Math.round(value));
+    return Math.max(0, Math.round(value * 100) / 100);
   }
   if (!value) return 0;
 
@@ -427,7 +427,8 @@ export function normalizePrice(value: any): number {
   }
 
   const num = parseFloat(clean);
-  return isNaN(num) ? 0 : Math.max(0, Math.round(num));
+  // to the cent: wallets in other currencies have them (USD 12.50)
+  return isNaN(num) ? 0 : Math.max(0, Math.round(num * 100) / 100);
 }
 
 /**

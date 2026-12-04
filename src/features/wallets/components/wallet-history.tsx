@@ -8,9 +8,11 @@ interface WalletHistoryProps {
   transactions: Transaction[];
   /** the wallet whose history this is: a transfer is a credit when it is the destination, a debit otherwise */
   walletId?: string;
+  /** That wallet's currency: a transfer landing in it shows the amount received, in this currency. */
+  walletCurrency?: string;
 }
 
-export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, walletId }) => {
+export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, walletId, walletCurrency }) => {
   const { t } = useI18n();
 
   return (
@@ -25,6 +27,7 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, wall
         <div className="divide-y divide-border rounded-lg border bg-card">
           {transactions.map((tx) => {
             const credit = tx.type === "INCOME" || (tx.type === "TRANSFER" && !!walletId && tx.to_wallet_id === walletId);
+            const incoming = tx.type === "TRANSFER" && credit;
             return (
             <div key={tx.id} className="flex items-center justify-between p-3.5 hover:bg-muted/40 transition-colors">
               <div className="flex items-center gap-3">
@@ -54,7 +57,8 @@ export const WalletHistory: React.FC<WalletHistoryProps> = ({ transactions, wall
               <div className="text-right">
                 <SignedAmount
                   type={tx.type}
-                  amount={tx.amount}
+                  amount={incoming ? (tx.to_amount ?? tx.amount) : tx.amount}
+                  currency={incoming ? (walletCurrency ?? tx.currency) : tx.currency}
                   flow={tx.type === "TRANSFER" ? (credit ? "in" : "out") : undefined}
                   className="text-sm font-semibold"
                 />

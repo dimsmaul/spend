@@ -8,6 +8,7 @@ import { parseBcaStatement } from "../import/bca-statement";
 import { readPdfText } from "../import/pdf-text";
 import { useCreateInboxItem, useImportStatement } from "../query/queries";
 import { csvImportSchema, type CsvImportValues } from "../validation/inbox-schemas";
+import { parseAmount } from "@/features/currency/money";
 
 export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unknown>) => Promise<void>) {
   const { t } = useI18n();
@@ -38,6 +39,9 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
     if (bank !== "bca") return setPdfResult({ ok: false, message: t("inbox.pdfErrors.bcaOnly") });
     // Never guess the wallet: a month of rows in the wrong one is hard to undo.
     if (!walletId) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
+    // A BCA statement is in rupiah; in a wallet of another currency every amount would be wrong.
+    const currency = wallets.find((w) => w.id === walletId)?.currency;
+    if (currency && currency !== "IDR") return setPdfResult({ ok: false, message: t("inbox.pdfErrors.rupiahWallet") });
     await run(async () => {
       try {
         const statement = parseBcaStatement(await readPdfText(file));
@@ -84,7 +88,7 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
           const parts = line.split(/[;,]/);
           if (parts.length >= 2) {
             const desc = parts[1]?.trim().replace(/"/g, "") || t("inbox.defaultDesc", { bank: bankName, n: idx + 1 });
-            const num = parseInt(parts[2]?.trim().replace(/[^0-9]/g, "") || "", 10);
+            const num = parseAmount(parts[2] ?? "");
             if (!num) continue; // no readable amount: never invent one
 
             await createInboxMutation.mutateAsync({

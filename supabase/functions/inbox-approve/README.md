@@ -15,7 +15,9 @@ The database function can only be called by signed-in users.
 
 ## Setup
 
-1. Run `supabase/inbox-approve.sql` once in the Supabase SQL Editor (safe to run again).
+1. Run `supabase/multi-currency.sql`, then `supabase/inbox-approve.sql`, in the Supabase SQL Editor
+   (both safe to run again). The approve function reads the base amount the multi-currency trigger
+   works out, so it needs that file first.
 2. From the `spend/` folder:
 
 ```sh

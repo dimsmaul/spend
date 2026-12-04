@@ -77,7 +77,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
 
         <div className="pt-2 border-t flex justify-between items-baseline">
           <span className="text-xs text-muted-foreground">{t("wallets.balance")}</span>
-          <span className="text-base font-bold">{formatCurrency(w.balance)}</span>
+          <span className="text-base font-bold">{formatCurrency(w.balance, w.currency)}</span>
         </div>
       </div>
 

@@ -10,6 +10,8 @@ interface RecurringRuleCardProps {
   rule: RecurringRule;
   /** TRANSFER rules: name of the destination wallet (the list only embeds the source) */
   toWalletName?: string | null;
+  /** The wallet's currency; the base currency when not given. */
+  currency?: string;
   toggleDisabled: boolean;
   deleteDisabled?: boolean;
   onToggle: (rule: RecurringRule) => void;
@@ -20,6 +22,7 @@ interface RecurringRuleCardProps {
 export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
   rule: r,
   toWalletName,
+  currency,
   toggleDisabled,
   deleteDisabled,
   onToggle,
@@ -65,7 +68,7 @@ export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2">
-          <span className="text-sm font-bold mr-2">{formatCurrency(r.amount)}</span>
+          <span className="text-sm font-bold mr-2">{formatCurrency(r.amount, currency)}</span>
           <Button
             type="button"
             size="icon"

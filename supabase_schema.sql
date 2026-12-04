@@ -3,6 +3,9 @@
 -- Compatible with PostgreSQL 15+ / Supabase
 -- Idempotent: safe to run more than once. Run the WHOLE file in the Supabase SQL Editor.
 -- Contains NO sample data.
+-- Then run, in this order: supabase/multi-currency.sql, supabase/inbox-approve.sql, and the bot
+-- and score files if you use them. multi-currency.sql adds the currency columns, the rates table
+-- and the trigger every transaction goes through.
 -- ==============================================================================
 
 -- 1. PROFILES (one row per Supabase Auth user; also the members list)

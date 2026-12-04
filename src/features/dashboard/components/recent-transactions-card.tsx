@@ -56,7 +56,7 @@ export const RecentTransactionsCard: React.FC<RecentTransactionsCardProps> = ({ 
                 </div>
               </div>
               <div className="text-right font-medium text-sm shrink-0">
-                <SignedAmount type={tx.type} amount={tx.amount} />
+                <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} />
               </div>
             </div>
           ))

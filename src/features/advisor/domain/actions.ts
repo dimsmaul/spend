@@ -73,8 +73,10 @@ function isRealDate(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
+/** Positive, to the cent at most (wallets in other currencies have cents). */
 const isAmount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+  typeof value === 'number' && value > 0 && Number.isSafeInteger(Math.round(value * 100)) &&
+  Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 const TX_TYPES = ['INCOME', 'EXPENSE'];
 const WALLET_TYPES = ['BANK', 'E_WALLET', 'CASH', 'INVESTMENT'];
@@ -83,7 +85,8 @@ function parseRow(line: string): ImportRow | null {
   const [date, type, amount, category, ...rest] = line.split('|').map((field) => field.trim());
   const description = rest.join(' | ').trim();
   if (!isRealDate(date) || !TX_TYPES.includes(type)) return null;
-  if (!/^\d+$/.test(amount ?? '') || !isAmount(Number(amount)) || !category) return null;
+  // Cents only after a "." with one or two digits: "50.000" stays ambiguous and is refused.
+  if (!/^\d+(\.\d{1,2})?$/.test(amount ?? '') || !isAmount(Number(amount)) || !category) return null;
   return { date, type: type as ImportRow['type'], amount: Number(amount), category, description: description || category };
 }
 

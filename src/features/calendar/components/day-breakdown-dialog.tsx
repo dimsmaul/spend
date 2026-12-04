@@ -15,6 +15,7 @@ import {
   type DayTransactionSummary,
 } from "../hooks/calendar-utils";
 import { cn } from "@/lib/utils";
+import { baseAmount } from "@/features/currency/money";
 
 export interface DayBreakdownDialogProps {
   open: boolean;
@@ -126,7 +127,7 @@ export const DayBreakdownDialog: React.FC<DayBreakdownDialogProps> = ({
                       }`}
                     >
                       {sign}
-                      {formatFullIDR(tx.amount)}
+                      {formatFullIDR(baseAmount(tx))}
                     </span>
                   </div>
                 </div>
