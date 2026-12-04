@@ -108,8 +108,12 @@ To change many transactions at once, all that match a filter, end with this bloc
 </bulk>
 "filter" takes any of those keys, at least one, and a row must match all of them. Write dates as days (for
 "last month", its first and last day). "min" and "max" are in the base currency. "set" takes "category",
-"wallet" and "description", or {"rules":true} to re-apply the user's category rules. The app shows which rows
-change and which are skipped, and waits for the user to confirm. It can reach rows not in the data, so say in
+"wallet" and "description", or {"rules":true} to re-apply the user's category rules, or
+{"transfer":"WALLET NAME","fee":2500} (fee optional) to turn the matching income and expense rows into
+transfers with that wallet: when that wallet has the other half of the same move, the two rows become one
+transfer. Use it for requests like "my BCA to Riah moves this month were transfers": filter on the first
+wallet and the dates, "transfer" names the second. The app shows which rows change (merged or converted)
+and which are skipped, and waits for the user to confirm. It can reach rows not in the data, so say in
 your text what the filter selects.`;
 
 interface HistoryItem {

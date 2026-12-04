@@ -113,6 +113,22 @@ describe("parsing a bulk block", () => {
       kind: "bulk",
       bulk: { filter: { from: "2026-11-01" }, set: { rules: true } },
     });
+    expect(bulk(`{"filter":{"wallets":["Alpha"]},"set":{"transfer":"Beta","fee":2500}}`).proposal).toEqual({
+      kind: "bulk",
+      bulk: { filter: { wallets: ["Alpha"] }, set: { transfer: "Beta", fee: 2500 } },
+    });
+  });
+
+  it("turns rows into transfers only on its own, and takes a fee only with it", () => {
+    for (const bad of [
+      `{"filter":{"q":"x"},"set":{"transfer":"Beta","category":"T"}}`,
+      `{"filter":{"q":"x"},"set":{"transfer":"Beta","rules":true}}`,
+      `{"filter":{"q":"x"},"set":{"category":"T","fee":5}}`,
+      `{"filter":{"q":"x"},"set":{"transfer":"Beta","fee":-1}}`,
+      `{"filter":{"q":"x"},"set":{"transfer":""}}`,
+    ]) {
+      expect(bulk(bad).error).toBe("advisor.action.invalid");
+    }
   });
 
   it("refuses an empty filter, an empty set and anything unknown", () => {

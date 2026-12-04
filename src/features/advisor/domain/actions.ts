@@ -95,6 +95,10 @@ export interface BulkSet {
   rules?: true;
   wallet?: string;
   description?: string;
+  /** Turn each row into a transfer with this wallet (merged with its matching row there when one exists). */
+  transfer?: string;
+  /** With `transfer` only: the admin fee of each transfer. */
+  fee?: number;
 }
 export interface BulkRequest {
   filter: BulkFilter;
@@ -328,11 +332,14 @@ const SET_CHECKS: Record<string, (value: any) => boolean> = {
   rules: (v) => v === true,
   wallet: isText,
   description: isText,
+  transfer: isText,
+  fee: isFee,
 };
 
 /**
  * A bulk edit: at least one criterion (never "every transaction" by accident) and at least one thing
- * to set; a category cannot be both named and taken from the rules.
+ * to set; a category cannot be both named and taken from the rules. Turning rows into transfers is
+ * done on its own (with an optional fee), never together with another change.
  */
 function parseBulk(body: string): BulkRequest | null {
   let raw: any;
@@ -348,6 +355,7 @@ function parseBulk(body: string): BulkRequest | null {
   if (!onlyFields(filter, FILTER_CHECKS, []) || Object.keys(filter).length === 0) return null;
   if (!onlyFields(set, SET_CHECKS, []) || Object.keys(set).length === 0) return null;
   if ('category' in set && 'rules' in set) return null;
+  if ('transfer' in set ? Object.keys(set).some((key) => key !== 'transfer' && key !== 'fee') : 'fee' in set) return null;
   if (filter.from && filter.to && filter.from > filter.to) return null;
   return { filter, set };
 }

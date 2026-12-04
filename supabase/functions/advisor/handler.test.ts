@@ -258,7 +258,7 @@ describe("version 2 actions", () => {
     expect(old).toContain('Transfers (ref "-") cannot be changed.');
 
     const v2 = await system({ actions: true, version: 2 });
-    for (const text of ["<bulk>", '"op":"convert"', '"kind":"transfer"', '"kind":"recurring"', '"op":"pause"', '"kind":"rule"', "@aturan"]) {
+    for (const text of ["<bulk>", '{"transfer":"WALLET NAME"', '"op":"convert"', '"kind":"transfer"', '"kind":"recurring"', '"op":"pause"', '"kind":"rule"', "@aturan"]) {
       expect(v2).toContain(text);
     }
     expect(v2).not.toContain('Transfers (ref "-") cannot be changed.');
