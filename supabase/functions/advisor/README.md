@@ -49,6 +49,14 @@ With `actions: true` the app may also send `categoryRules: [{ "category": "...",
 (priority order, from the `category_rules` table, see `supabase/category-rules.sql`). They are
 appended to the instructions so imported or added transactions get the user's categories.
 
+## More actions (`version: 2`)
+
+With `actions: true` and `version: 2` the instructions also describe transfers (`"kind":"transfer"`),
+converting a row to a transfer and back (`"op":"convert"`), recurring schedules (`"kind":"recurring"`,
+`"op":"recur"`, `"op":"pause"`, `"op":"resume"`), category rules (`"kind":"rule"`, edit by `k…` ref) and
+bulk edits (a `<bulk>` block with a filter and what to set). The app shows each of these on a card and
+runs it only after Confirm. Apps that do not send `version: 2` get the earlier instructions unchanged.
+
 ## What this does not cover
 
 There is no per-user request limit in the function. Spending is capped by the credit limit on the
