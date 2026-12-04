@@ -43,6 +43,12 @@ bun test supabase/functions/advisor
 
 The tests use a fake network; they never call OpenRouter and need no key.
 
+## Category rules (optional)
+
+With `actions: true` the app may also send `categoryRules: [{ "category": "...", "pattern": "..." }]`
+(priority order, from the `category_rules` table, see `supabase/category-rules.sql`). They are
+appended to the instructions so imported or added transactions get the user's categories.
+
 ## What this does not cover
 
 There is no per-user request limit in the function. Spending is capped by the credit limit on the

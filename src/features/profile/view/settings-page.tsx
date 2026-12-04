@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "@/i18n";
 import { CutoffCard } from "@/features/cutoff";
+import { CategoryRulesCard } from "@/features/categories";
 import { AiSettingsCard } from "@/features/ai";
 import { useSettingsPage } from "../hooks/use-settings-page";
 import { usePinForm } from "../hooks/use-pin-form";
@@ -30,6 +31,7 @@ export const SettingsPage: React.FC = () => {
         onToggleDecimals={page.toggleDecimals}
       />
       <CutoffCard />
+      <CategoryRulesCard />
       <AiSettingsCard />
       <ProfileSecurityCard pinEnabled={page.pinEnabled} onOpenPin={pinForm.open} />
       <ProfileBackupCard onExportJson={page.exportJson} onExportCsv={page.exportCsv} />

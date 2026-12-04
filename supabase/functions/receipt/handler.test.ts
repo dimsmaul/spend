@@ -67,6 +67,33 @@ describe("receipt function", () => {
     expect(fallback).toContain('"Kuliner"');
   });
 
+  it("passes the user's category rules as hints, in order, only for known categories", async () => {
+    const test = setup();
+    await test.send({
+      text: "x",
+      categories: ["Transport", "Kuliner"],
+      rules: [
+        { category: "Transport", pattern: "GOJEK|GRAB" },
+        { category: "Kuliner", pattern: "/warung\"x/s" },
+        { category: "Unknown", pattern: "nope" },
+        { category: "Transport", pattern: "" },
+        "junk",
+      ],
+    });
+    const [system] = test.providerBodies.map((body) => body.messages[0].content as string);
+    expect(system).toContain('"/GOJEK|GRAB/i" => "Transport"');
+    expect(system).toContain('"/warung\\"x/s" => "Kuliner"');
+    expect(system.indexOf("GOJEK")).toBeLessThan(system.indexOf("warung"));
+    expect(system).not.toContain("nope");
+  });
+
+  it("adds nothing to the prompt when there are no rules", async () => {
+    const test = setup();
+    await test.send({ text: "x", categories: ["Kopi"] });
+    await test.send({ text: "x", categories: ["Kopi"], rules: "not a list" });
+    for (const body of test.providerBodies) expect(body.messages[0].content).not.toContain("category rules");
+  });
+
   it("reads fenced JSON and rejects an answer that is not JSON", async () => {
     const fenced = setup({ answer: '```json\n{"total":1}\n```' });
     expect((await fenced.send({ text: "x" })).body).toEqual({ receipt: { total: 1 } });

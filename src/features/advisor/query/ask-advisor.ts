@@ -1,4 +1,5 @@
 // Asks the real advisor (the `advisor` Edge Function), attaching only what was mentioned.
+import { fetchCategoryRulesOrEmpty } from "@/features/categories";
 import { fetchBudgets } from "@/features/budgets/query/budgets";
 import { fetchDebts } from "@/features/debts/query/debts";
 import { fetchGoals } from "@/features/goals/query/goals";
@@ -49,7 +50,11 @@ export async function askAdvisor(input: {
   images?: string[];
 }): Promise<string> {
   // `actions` tells the server this app can show and run the advisor's changes.
-  const { data, error } = await supabase.functions.invoke("advisor", { body: { ...input, actions: true } });
+  // The user's category rules help it pick categories for the transactions it adds or imports.
+  const categoryRules = (await fetchCategoryRulesOrEmpty()).map(({ category, pattern }) => ({ category, pattern }));
+  const { data, error } = await supabase.functions.invoke("advisor", {
+    body: { ...input, actions: true, ...(categoryRules.length ? { categoryRules } : {}) },
+  });
   if (error) {
     // For an HTTP error, `context` is the response.
     const answer = await (error as { context?: Response }).context?.json?.().catch(() => null);

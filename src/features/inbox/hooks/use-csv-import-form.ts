@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { INDONESIAN_INSTITUTIONS } from "@/constants/banks";
+import { categoryFor, createMatcher, fetchCategoryRulesOrEmpty } from "@/features/categories";
 import { useI18n } from "@/i18n";
 import type { Wallet } from "@/types";
 import { parseBcaStatement } from "../import/bca-statement";
@@ -83,6 +84,7 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
         wallets[0];
 
       await run(async () => {
+        const matcher = createMatcher(await fetchCategoryRulesOrEmpty());
         for (let idx = 0; idx < Math.min(lines.length - 1, 5); idx++) {
           const line = lines[idx + 1];
           const parts = line.split(/[;,]/);
@@ -95,7 +97,7 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
               source: "BANK_CSV",
               description: desc,
               amount: num,
-              category: "Belanja",
+              category: categoryFor(matcher, desc) ?? "Belanja",
               wallet_id: targetWallet?.id,
               date: new Date().toISOString().split("T")[0],
             });

@@ -1,6 +1,7 @@
 // What every platform does with a message: link a chat, or turn a photo into an inbox draft.
 import { resolveAi } from "../ai.ts";
 import type { Deps } from "../gate.ts";
+import { readRules } from "../category-rules.ts";
 import { extractReceipt, readCategories } from "../receipt-ai.ts";
 import type { Platform } from "./config.ts";
 import { BUCKET, eq, service, sha256 } from "./db.ts";
@@ -21,6 +22,27 @@ export const TEXT = {
   noTotal: "Total tidak terbaca, jadi tidak dimasukkan. Kirim foto yang lebih jelas, atau catat manual di app.",
   failed: "Struk gagal diproses. Coba kirim lagi nanti.",
 };
+
+/**
+ * The user's category rules, in priority order, as hints for the AI. They are an extra: a table that
+ * is missing or a failed read gives no rules, and the receipt is read as before.
+ */
+async function readCategoryRules(db: ReturnType<typeof service>, categories: string[]) {
+  try {
+    const response = await db.json(
+      "/rest/v1/category_rules?select=pattern,position,categories(name)&order=position.asc&limit=100",
+      "GET",
+    );
+    if (!response.ok) return [];
+    const rows = (await response.json()) as { pattern: string; categories: { name: string } | null }[];
+    return readRules(
+      rows.map((row) => ({ category: row.categories?.name, pattern: row.pattern })),
+      categories,
+    );
+  } catch {
+    return [];
+  }
+}
 
 export interface Link {
   id: string;
@@ -170,11 +192,13 @@ export async function addReceipt(
   try {
     const rows = await db.must("/rest/v1/categories?select=name", "GET");
     const categories = readCategories((await rows.json()).map((row: { name: string }) => row.name));
+    const rules = await readCategoryRules(db, categories);
     const answer = await extractReceipt(
       deps,
       ai,
       { imageUrl: `data:${type.mime};base64,${toBase64(bytes)}` },
       categories,
+      rules,
     );
     if (answer instanceof Response) {
       await discard();

@@ -131,6 +131,30 @@ describe("what is sent", () => {
   });
 });
 
+describe("category rules", () => {
+  const rules = [{ category: "Transport", pattern: "GOJEK|GRAB" }, { category: "Kuliner", pattern: "warung" }];
+  const system = async (body: Record<string, unknown>) => {
+    const test = setup();
+    await test.ask({ message: "q", ...body });
+    return JSON.parse(test.providerCalls()[0].init.body).messages[0].content as string;
+  };
+
+  it("are added next to the import instructions, only for an app that can run them", async () => {
+    const withRules = await system({ actions: true, categoryRules: rules });
+    expect(withRules).toContain('"/GOJEK|GRAB/i" => "Transport"');
+    expect(withRules.indexOf("GOJEK")).toBeLessThan(withRules.indexOf("warung"));
+    expect(withRules.indexOf("<import")).toBeLessThan(withRules.indexOf("GOJEK"));
+    expect(await system({ categoryRules: rules })).not.toContain("GOJEK");
+  });
+
+  it("change nothing when missing or malformed", async () => {
+    const plain = await system({ actions: true });
+    expect(plain).not.toContain("category rules");
+    expect(await system({ actions: true, categoryRules: "x" })).toBe(plain);
+    expect(await system({ actions: true, categoryRules: [{ category: 1 }, null] })).toBe(plain);
+  });
+});
+
 describe("failures", () => {
   it("turns provider problems into codes without leaking their text", async () => {
     for (const [status, expected] of [[402, [502, "no_credit"]], [429, [429, "rate_limited"]], [500, [502, "provider_error"]]] as const) {

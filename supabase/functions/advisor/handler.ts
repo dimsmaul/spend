@@ -1,5 +1,6 @@
 // The advisor's server side: forwards an allowed user's question to the chosen AI provider.
 // Kept free of Deno APIs so it can be tested anywhere.
+import { readRules, rulesPrompt, type CategoryRuleHint } from "../_shared/category-rules.ts";
 import { askModel, createGate, fail, reply, type Deps } from "../_shared/gate.ts";
 
 export { DEFAULT_MODEL, type Deps } from "../_shared/gate.ts";
@@ -76,7 +77,7 @@ interface HistoryItem {
 
 function readBody(
   body: any,
-): { message: string; context: string; history: HistoryItem[]; actions: boolean; images: string[] } | string {
+): { message: string; context: string; history: HistoryItem[]; actions: boolean; images: string[]; rules: CategoryRuleHint[] } | string {
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   const context = typeof body?.context === "string" ? body.context : "";
   if (!message) return "empty_message";
@@ -94,7 +95,7 @@ function readBody(
     .filter((item: any) => (item?.role === "user" || item?.role === "model") && typeof item.text === "string")
     .slice(-LIMITS.history)
     .map((item: HistoryItem) => ({ role: item.role, text: item.text.slice(0, LIMITS.historyItem) }));
-  return { message, context, history, actions, images: images as string[] };
+  return { message, context, history, actions, images: images as string[], rules: readRules(body.categoryRules) };
 }
 
 /**
@@ -118,13 +119,17 @@ export function createHandler(deps: Deps) {
 
     // A closing tag inside the records must not end the data block early.
     const data = input.context.replaceAll("</data>", "");
-    const question = data ? `<data>\n${data}\n</data>\n\n${input.message}` : input.message;
+    // The user's category rules matter only when the answer can add transactions.
+    const categoryHints = input.actions && input.rules.length
+      ? `\n\nFor the category of added or imported transactions: ${rulesPrompt(input.rules)}`
+      : "";
+    const question = data ?`<data>\n${data}\n</data>\n\n${input.message}` : input.message;
 
     const answer = await askModel(
       deps,
       ai,
       [
-        { role: "system", content: `${SYSTEM_PROMPT}\n\n${input.actions ? ACTIONS_PROMPT : ADVISE_ONLY}` },
+        { role: "system", content: `${SYSTEM_PROMPT}\n\n${input.actions ? ACTIONS_PROMPT : ADVISE_ONLY}${categoryHints}` },
         ...alternating(input.history).map((item) => ({
           role: item.role === "model" ? "assistant" : "user",
           content: item.text,
