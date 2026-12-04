@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from "bun:test";
 import React from "react";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/i18n/I18nContext";
@@ -26,6 +26,18 @@ function renderPage(url = "/transactions") {
       </I18nProvider>
     </QueryClientProvider>,
   );
+}
+
+/**
+ * Waits for the database side of an apply by polling, not with waitFor: waitFor's MutationObserver,
+ * watching while the dialog closes, can stall happy-dom for a minute or more.
+ */
+async function until(check: () => boolean) {
+  const end = Date.now() + 4000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 20));
+  }
 }
 
 async function startSelecting() {
@@ -58,12 +70,12 @@ describe("transactions page: bulk edit", () => {
     expect((await screen.findByTestId("bulk-preview")).textContent).toContain("2 will change.");
     fireEvent.click(screen.getByTestId("bulk-apply"));
 
-    await waitFor(() => expect(row("1")!.wallet_id).toBe(MANDIRI));
+    await until(() => row("1")!.wallet_id === MANDIRI);
     expect(row("4")!.wallet_id).toBe(MANDIRI);
     expect(bal(BCA)).toBe(bca + 65_000);
     expect(bal(CASH)).toBe(cash + 150_000);
     expect(bal(MANDIRI)).toBe(mandiri - 215_000);
-    await waitFor(() => expect(screen.queryByTestId("bulk-edit-dialog")).toBeNull());
+    await until(() => !screen.queryByTestId("bulk-edit-dialog"));
   });
 
   it("select all covers only what the filters show; delete confirms with the count", async () => {
@@ -76,7 +88,7 @@ describe("transactions page: bulk edit", () => {
     expect((await screen.findByTestId("bulk-preview")).textContent).toContain("1 will be deleted.");
     fireEvent.click(screen.getByTestId("bulk-apply"));
 
-    await waitFor(() => expect(row("3")).toBeUndefined());
+    await until(() => row("3") === undefined);
     expect(fakeSupabase.tables.transactions.map((t) => t.id).sort()).toEqual(["1", "2", "4"]);
   });
 
@@ -96,7 +108,31 @@ describe("transactions page: bulk edit", () => {
     expect(preview).toContain("1 transfers skipped");
     expect(preview).toContain("1 skipped: already set.");
     fireEvent.click(screen.getByTestId("bulk-apply"));
-    await waitFor(() => expect(row("4")!.category).toBe("Kuliner"));
+    await until(() => row("4")!.category === "Kuliner");
     expect(row("t1")!.category).toBe("Transfer");
+  });
+
+  it("apply rules re-categorises by the user's rules; change date sets the picked date", async () => {
+    fakeSupabase.tables.categories.push({ id: "c-fuel", name: "Fuel" });
+    fakeSupabase.tables.category_rules.push({ id: "r-fuel", category_id: "c-fuel", pattern: "bensin", position: 1 });
+    renderPage();
+    await startSelecting();
+    fireEvent.click(await screen.findByTestId("tx-select-4")); // "Bensin Mobil"
+    fireEvent.click(await screen.findByTestId("tx-select-1")); // no rule matches
+    fireEvent.click(screen.getByRole("button", { name: /^Apply rules$/ }));
+    const preview = (await screen.findByTestId("bulk-preview")).textContent ?? "";
+    expect(preview).toContain("1 will change.");
+    expect(preview).toContain("1 skipped: no category rule matches.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+    await until(() => row("4")!.category === "Fuel");
+    expect(row("1")!.category).toBe("Kuliner");
+
+    await until(() => !screen.queryByTestId("bulk-edit-dialog"));
+    fireEvent.click(await screen.findByTestId("tx-select-1"));
+    fireEvent.click(screen.getByRole("button", { name: /^Date$/ }));
+    fireEvent.change(await screen.findByPlaceholderText("Pick a date"), { target: { value: "2026-11-02" } });
+    expect((await screen.findByTestId("bulk-preview")).textContent).toContain("1 will change.");
+    fireEvent.click(screen.getByTestId("bulk-apply"));
+    await until(() => row("1")!.date === "2026-11-02");
   });
 });

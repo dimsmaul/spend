@@ -16,14 +16,14 @@ import {
 
 /**
  * Which transactions to touch. Plain JSON (ids, not names), so the advisor can send one.
- * `ids` and `filter` combine with AND; at least one must be given: an empty selector picks nothing.
+ * `ids`, `filter` and `range` combine with AND; at least one must be given: an empty selector picks nothing.
  */
 export interface BulkSelector {
   /** Explicit transaction ids. `[]` picks nothing. */
   ids?: string[];
   /** Any part of the list filters; the rest comes from LIST_FILTERS (all dates). `{}` = every transaction. */
   filter?: Partial<TransactionFilters>;
-  /** Resolved dates; wins over filter.range / from / to. */
+  /** Resolved dates; wins over filter.range / from / to. Also usable without `filter`. */
   range?: DateRange;
   /** Only rows whose description this category rule's pattern matches (whether or not it is the winning rule). */
   ruleId?: string;
@@ -89,13 +89,13 @@ const ERR = "transactions.bulk.errors.";
 
 /** The rows a selector picks, in list order. Throws (i18n key) for an empty selector or an unknown rule. */
 export function selectTransactions(ctx: BulkContext, selector: BulkSelector): Transaction[] {
-  if (!selector.ids && !selector.filter) throw new Error(ERR + "emptySelector");
+  if (!selector.ids && !selector.filter && !selector.range) throw new Error(ERR + "emptySelector");
   let rows = ctx.transactions;
   if (selector.ids) {
     const ids = new Set(selector.ids);
     rows = rows.filter((tx) => ids.has(tx.id));
   }
-  if (selector.filter) {
+  if (selector.filter || selector.range) {
     const f = { ...LIST_FILTERS, ...selector.filter };
     if (f.range !== "all" && f.range !== "custom" && !selector.range && !ctx.today) throw new Error(ERR + "noToday");
     rows = filterTransactions(rows, f, selector.range ?? resolveRange(f, ctx.cutoff ?? DEFAULT_CUTOFF, ctx.today ?? ""));
@@ -187,8 +187,9 @@ export function planBulkEdit(ctx: BulkContext, selector: BulkSelector, patch: Bu
 
     const after: Transaction = { ...tx, ...next };
     // Only an expense keeps a goal (updateTransaction drops it), and only one linked to the wallet.
+    // A goal that is not in ctx.goals (not loaded yet) is left linked rather than guessed away.
     const walletDropsGoal =
-      ctx.goals && params.wallet_id && tx.goal_id &&
+      params.wallet_id && tx.goal_id && ctx.goals?.some((g) => g.id === tx.goal_id) &&
       !getConnectedGoalsForWallet(params.wallet_id, ctx.goals, ctx.wallets).some((g) => g.id === tx.goal_id);
     if (tx.goal_id && (after.type !== "EXPENSE" || walletDropsGoal)) {
       after.goal_id = null;
