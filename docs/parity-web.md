@@ -28,9 +28,10 @@ Options: (A) keep the web page and route invite, resend and remove through the `
 
 - A wallet must be chosen; before, the import fell back to the bank-named or first wallet.
 - The dialog stays open and shows the result (as the PDF import does) instead of closing.
-- Rows with no matching category rule get `Lainnya` (was `Belanja`). Web applies category rules; mobile always saves `Lainnya`.
-- A row with a blank description is named by its position in the file (mobile numbers it among the new rows), so such a row imported on one app may repeat when the same file is imported on the other.
-- Follow-up for both apps: the repeat check reads every `BANK_CSV` draft with no paging, so past the API's row cap (1000 by default) older imports would no longer be detected.
+- Rows with no matching category rule get `Lainnya` (was `Belanja`), as on mobile (both apply category rules).
+- A row with a blank description is named after the chosen wallet and its place in the whole file (`inbox.defaultDesc`), the same as mobile, so both apps spot it as a repeat.
+- The repeat check reads only drafts within the file's own date range, as on mobile, which keeps it well under the API row cap.
+- Known difference: web keeps cents in CSV amounts, mobile rounds to whole numbers, so a row with cents imported on one app is not matched by the other. Rupiah statements rarely have cents.
 
 ## Already at parity (different shape)
 

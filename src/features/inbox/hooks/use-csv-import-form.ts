@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { INDONESIAN_INSTITUTIONS } from "@/constants/banks";
 import { useI18n } from "@/i18n";
 import type { Wallet } from "@/types";
 import { parseBcaStatement } from "../import/bca-statement";
@@ -57,15 +56,16 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
 
   // Bank CSV: the whole file, from its header row; money out only, rows imported before are skipped.
   const importCsv = async (file: File) => {
-    const { bank, walletId } = form.getValues();
+    const walletId = form.getValues("walletId");
     setPdfResult(null);
-    if (!walletId) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
-    const bankName = INDONESIAN_INSTITUTIONS.find((i) => i.code === bank)?.name || "Bank";
+    const wallet = wallets.find((w) => w.id === walletId);
+    if (!wallet) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
     await run(async () => {
       try {
         const statement = parseStatement(await file.text());
         if (!statement) throw new Error("inbox.csvErrors.format");
-        const describe = (n: number) => t("inbox.defaultDesc", { bank: bankName, n });
+        // Named after the wallet, as the mobile app does, so both apps spot the same row as a repeat.
+        const describe = (n: number) => t("inbox.defaultDesc", { bank: wallet.name, n });
         const { added, skipped } = await csvMutation.mutateAsync([statement, walletId, file.name, describe]);
         const { incoming, unreadable } = statement;
         setPdfResult({ ok: true, message: t("inbox.csvImported", { added, skipped, incoming, unreadable }) });

@@ -15,10 +15,15 @@ export async function importCsvStatement(
   fileName: string,
   describe: (n: number) => string,
 ): Promise<{ added: number; skipped: number }> {
+  if (!statement.rows.length) return { added: 0, skipped: 0 };
+  // Repeats can only fall on the file's own dates, which keeps the read well under the row cap.
+  const dates = statement.rows.map((row) => row.date).sort();
   const { data, error: readError } = await supabase
     .from("transaction_inbox")
     .select("date, description, amount")
-    .eq("source", "BANK_CSV");
+    .eq("source", "BANK_CSV")
+    .gte("date", dates[0])
+    .lte("date", dates[dates.length - 1]);
   if (readError) fail(readError);
   const before = (data || []).map((row: any) => ({ ...row, amount: Number(row.amount) }));
   // A row without a description is named by its place in the file, so a re-import still matches it.

@@ -39,12 +39,15 @@ beforeEach(() => setWallets([WALLET]));
 afterEach(cleanup);
 
 test("a statement is imported whole and the result is counted", async () => {
-  const csv = "Tanggal;Keterangan;Jumlah;\n01/11/2026;Warung Sintetis;25.000;DB\n02/11/2026;Gaji Contoh;100.000;CR\nx;y;z;\n";
+  const csv =
+    "Tanggal;Keterangan;Jumlah;\n01/11/2026;Warung Sintetis;25.000;DB\n01/11/2026;;7.500;DB\n02/11/2026;Gaji Contoh;100.000;CR\nx;y;z;\n";
   expect(await upload(csv)).toBe(
-    "Added 1 drafts to the inbox. Skipped 0 already imported, 1 incoming and 1 unreadable rows.",
+    "Added 2 drafts to the inbox. Skipped 0 already imported, 1 incoming and 1 unreadable rows.",
   );
   expect(fakeSupabase.tables.transaction_inbox.map((d) => [d.description, d.wallet_id])).toEqual([
     ["Warung Sintetis", WALLET.id],
+    // A blank description is named after the wallet and the row's place in the file, as on mobile.
+    ["BCA Contoh statement #2", WALLET.id],
   ]);
 });
 
