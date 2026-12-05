@@ -16,4 +16,8 @@ export interface InboxItem {
   status: "PENDING" | "APPROVED" | "DISCARDED";
   confidence_score?: number;
   created_at?: string;
+  /** Storage path of a receipt photo sent to a bot; deleted after seven days. */
+  photo?: string | null;
+  /** The receipt date could not be read, so `date` is the day it arrived. */
+  date_guessed?: boolean;
 }

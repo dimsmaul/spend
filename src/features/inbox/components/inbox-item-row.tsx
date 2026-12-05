@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Trash2, ArrowDownLeft, ArrowUpRight, Loader2 } from "lucide-react";
+import { Check, Trash2, ArrowDownLeft, ArrowUpRight, Loader2, Image as ImageIcon, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useI18n } from "@/i18n";
@@ -13,9 +13,11 @@ interface InboxItemRowProps {
   onSelect?: (id: string, on: boolean) => void;
   onApprove: (id: string) => void;
   onDiscard: (id: string) => void;
+  /** Opens the draft to check its photo and change wallet or category before approving. */
+  onReview?: (id: string) => void;
 }
 
-export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, selected = false, onSelect, onApprove, onDiscard }) => {
+export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, selected = false, onSelect, onApprove, onDiscard, onReview }) => {
   const { t, formatCurrency } = useI18n();
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-3 last:border-0 last:pb-0 gap-3">
@@ -38,6 +40,7 @@ export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, 
         <div>
           <div className="flex items-center gap-2">
             <h4 className="font-semibold text-sm">{item.description}</h4>
+            {item.photo && <ImageIcon className="h-3.5 w-3.5 text-muted-foreground" aria-label={t("inbox.review.hasPhoto")} />}
             <SourceBadge source={item.source} />
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
@@ -57,6 +60,18 @@ export const InboxItemRow: React.FC<InboxItemRowProps> = ({ item, busy = false, 
           </span>
         </div>
         <div className="flex items-center gap-1.5">
+          {onReview && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("inbox.review.open", { description: item.description })}
+              onClick={() => onReview(item.id)}
+              disabled={busy}
+              className="text-xs text-muted-foreground"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"

@@ -57,6 +57,17 @@ export const en: TranslationDictionary = {
     dropTitle: "Click to Choose Statement File (.PDF / .CSV)",
     dropDesc: "The statement file will be read automatically and split into transactions.",
     defaultDesc: "{bank} statement #{n}",
+    review: {
+      title: "Check draft",
+      open: "Check {description}",
+      hasPhoto: "Has a receipt photo",
+      photo: "Receipt photo",
+      dateGuessed: "The date on the receipt could not be read, so this uses the day it arrived. Check it before approving.",
+      note: "Approving records the transaction in this wallet and category.",
+      walletRequired: "Choose a wallet first.",
+      discard: "Discard",
+      discardConfirm: "Discard this draft? Nothing will be recorded.",
+    },
   },
 };
 
@@ -117,5 +128,16 @@ export const id: TranslationDictionary = {
     dropTitle: "Klik untuk Pilih File Mutasi (.PDF / .CSV)",
     dropDesc: "File mutasi rekening akan otomatis dibaca dan dipisah per transaksi.",
     defaultDesc: "Mutasi {bank} #{n}",
+    review: {
+      title: "Cek draft",
+      open: "Cek {description}",
+      hasPhoto: "Ada foto struk",
+      photo: "Foto struk",
+      dateGuessed: "Tanggal di struk tidak terbaca, jadi dipakai tanggal masuknya. Cek dulu sebelum approve.",
+      note: "Approve akan mencatat transaksi di dompet dan kategori ini.",
+      walletRequired: "Pilih dompet dulu.",
+      discard: "Buang",
+      discardConfirm: "Buang draft ini? Tidak ada yang dicatat.",
+    },
   },
 };
