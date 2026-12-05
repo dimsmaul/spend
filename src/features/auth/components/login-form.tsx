@@ -88,6 +88,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({ page }) => {
             {t("auth.signInButton")}
           </Button>
         </form>
+
+        <Button type="button" variant="link" className="w-full text-xs" onClick={page.goInvite}>
+          {t("auth.invite.haveCode")}
+        </Button>
       </CardContent>
     </>
   );
