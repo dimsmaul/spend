@@ -94,6 +94,10 @@ export async function recomputeSpent(budgetId: string): Promise<void> {
 
 /** Deletes a category. Budgets that covered it lose it (cascade) and are recalculated. */
 export async function deleteCategoryAndRecalc(categoryId: string): Promise<void> {
+  // The fallback category stays, whichever screen asks (settings card or budget picker).
+  const { data: row, error: rErr } = await supabase.from("categories").select("name").eq("id", categoryId).maybeSingle();
+  if (rErr) fail(rErr);
+  if (row && isLockedCategory(row.name)) throw new Error("categories.errors.locked");
   const { data: links, error: lErr } = await supabase.from("budget_categories").select("budget_id").eq("category_id", categoryId);
   if (lErr) fail(lErr);
   const { error: unlinkErr } = await supabase.from("budget_categories").delete().eq("category_id", categoryId);

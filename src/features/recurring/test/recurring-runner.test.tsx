@@ -283,6 +283,18 @@ describe("RecurringAutoRunner (mounted in the authenticated layout)", () => {
     expect(autoTxs().length).toBeGreaterThanOrEqual(1);
   });
 
+  it("a failed catch-up on returning to the tab stays quiet", async () => {
+    setRules({ name: "Later", amount: 1000, interval: "WEEKLY", next_due_date: "2999-01-01" });
+    renderWith(<RecurringAutoRunner />, user);
+    await new Promise((r) => setTimeout(r, 50));
+    ruleRow("rule-1").next_due_date = yesterday();
+    fakeSupabase.failTable("recurring_rules", "offline");
+    fireEvent(document, new window.Event("visibilitychange"));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fakeSupabase.failTable("recurring_rules", null);
+  });
+
   it("shows an error notice when the run fails", async () => {
     setRules({ name: "Due", amount: 1000, interval: "WEEKLY", next_due_date: yesterday() });
     fakeSupabase.failTable("transactions", "insert denied");

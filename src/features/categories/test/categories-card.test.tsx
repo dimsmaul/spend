@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/i18n";
 import { fakeSupabase } from "@/test/fakeSupabase";
-import { renameCategoryAndRecalc } from "@/features/budgets/query/budgets";
+import { deleteCategoryAndRecalc, renameCategoryAndRecalc } from "@/features/budgets/query/budgets";
 import { checkCategoryName } from "../query/categories";
 import { CategoriesCard } from "../index";
 
@@ -53,6 +53,12 @@ describe("renameCategoryAndRecalc", () => {
     await expect(renameCategoryAndRecalc("c-other", "Misc")).rejects.toThrow("categories.errors.locked");
     await expect(renameCategoryAndRecalc("c-food", "hiburan")).rejects.toThrow("categories.errors.exists");
     expect(fakeSupabase.tables.transactions.find((x) => x.id === "1")!.category).toBe("Kuliner");
+  });
+
+  it("the fallback category cannot be deleted from any screen", async () => {
+    seed();
+    await expect(deleteCategoryAndRecalc("c-other")).rejects.toThrow("categories.errors.locked");
+    expect(fakeSupabase.tables.categories.some((c) => c.id === "c-other")).toBe(true);
   });
 });
 

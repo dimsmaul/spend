@@ -38,7 +38,7 @@ export const RecurringAutoRunner: React.FC = () => {
     // A tab can stay open for days: catch up whenever it is shown again (as the mobile app does on
     // returning to the foreground). Overlapping runs share one, see runRecurringAndRefresh.
     const onVisible = () => {
-      if (document.visibilityState === "visible") void runRecurringAndRefresh(queryClient);
+      if (document.visibilityState === "visible") void runRecurringAndRefresh(queryClient, { quietOnFailure: true });
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
