@@ -40,6 +40,10 @@ export const en: TranslationDictionary = {
     pickWallet: "Wallet for these transactions",
     badgePdf: "BCA e-Statement",
     pdfImported: "Added {added} drafts to the inbox. Skipped {skipped} already imported.",
+    csvImported: "Added {added} drafts to the inbox. Skipped {skipped} already imported, {incoming} incoming and {unreadable} unreadable rows.",
+    csvErrors: {
+      format: "No header row with a date and an amount column was found. Export the statement as CSV from your bank.",
+    },
     pdfErrors: {
       bcaOnly: "PDF import supports BCA e-Statements only. Choose BCA, or import a CSV.",
       pickWallet: "Choose the wallet these transactions belong to.",
@@ -111,6 +115,10 @@ export const id: TranslationDictionary = {
     pickWallet: "Dompet untuk transaksi ini",
     badgePdf: "e-Statement BCA",
     pdfImported: "{added} draft ditambahkan ke inbox. {skipped} dilewati karena sudah pernah diimport.",
+    csvImported: "{added} draft ditambahkan ke inbox. Dilewati: {skipped} sudah pernah diimport, {incoming} uang masuk, {unreadable} baris tidak terbaca.",
+    csvErrors: {
+      format: "Baris judul dengan kolom tanggal dan jumlah tidak ditemukan. Ekspor mutasi sebagai CSV dari bank.",
+    },
     pdfErrors: {
       bcaOnly: "Import PDF hanya untuk e-Statement BCA. Pilih BCA, atau import CSV.",
       pickWallet: "Pilih dompet untuk transaksi ini.",
