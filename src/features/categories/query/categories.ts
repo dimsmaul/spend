@@ -18,3 +18,19 @@ export async function createCategory(name: string): Promise<Category> {
   if (error) fail(error);
   return { id: data.id, name: data.name };
 }
+
+/** Used whenever nothing else fits, so it can be neither renamed nor deleted. */
+export const FALLBACK_CATEGORY = "Lainnya";
+
+export const isLockedCategory = (name: string) => name === FALLBACK_CATEGORY;
+
+/** A usable category name, or a `categories.errors.*` key thrown. `ownId` is the one being renamed. */
+export function checkCategoryName(name: string, existing: Category[], ownId?: string): string {
+  const next = name.trim();
+  if (!next) throw new Error("categories.errors.required");
+  if (next.length > 50) throw new Error("categories.errors.tooLong");
+  if (existing.some((c) => c.id !== ownId && c.name.toLowerCase() === next.toLowerCase())) {
+    throw new Error("categories.errors.exists");
+  }
+  return next;
+}

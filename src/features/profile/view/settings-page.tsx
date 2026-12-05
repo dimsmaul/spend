@@ -1,7 +1,7 @@
 import React from "react";
 import { useI18n } from "@/i18n";
 import { CutoffCard } from "@/features/cutoff";
-import { CategoryRulesCard } from "@/features/categories";
+import { CategoriesCard, CategoryRulesCard } from "@/features/categories";
 import { AiSettingsCard } from "@/features/ai";
 import { BotsCard } from "@/features/bots";
 import { useSettingsPage } from "../hooks/use-settings-page";
@@ -32,6 +32,7 @@ export const SettingsPage: React.FC = () => {
         onToggleDecimals={page.toggleDecimals}
       />
       <CutoffCard />
+      <CategoriesCard />
       <CategoryRulesCard />
       <AiSettingsCard />
       <BotsCard />

@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { Budget } from "../types";
 import { fail } from "@/lib/api/atomic";
-import { deleteCategory } from "@/features/categories/query/categories";
+import { checkCategoryName, deleteCategory, fetchCategories, isLockedCategory } from "@/features/categories/query/categories";
 import { fetchCutoff } from "@/features/cutoff/query/cutoff";
 import { DEFAULT_CUTOFF, periodOf, todayLocal } from "@/features/cutoff/query/cutoff-math";
 
@@ -99,6 +99,32 @@ export async function deleteCategoryAndRecalc(categoryId: string): Promise<void>
   const { error: unlinkErr } = await supabase.from("budget_categories").delete().eq("category_id", categoryId);
   if (unlinkErr) fail(unlinkErr);
   await deleteCategory(categoryId);
+  for (const l of links || []) await recomputeSpent(l.budget_id);
+}
+
+/** Records store the category by name, so a rename rewrites them too. */
+const NAMED_BY_TEXT = ["transactions", "recurring_rules", "transaction_inbox"];
+
+/**
+ * Renames a category and every record that uses it, then recalculates the budgets covering it.
+ * The category row goes last: after a failure it still has the old name, so trying again picks up
+ * the records that were not rewritten yet. Same order as the mobile app.
+ */
+export async function renameCategoryAndRecalc(categoryId: string, name: string): Promise<void> {
+  const all = await fetchCategories();
+  const current = all.find((c) => c.id === categoryId);
+  if (!current) throw new Error("categories.errors.notFound");
+  if (isLockedCategory(current.name)) throw new Error("categories.errors.locked");
+  const next = checkCategoryName(name, all, categoryId);
+  if (next === current.name) return;
+  for (const table of NAMED_BY_TEXT) {
+    const { error } = await supabase.from(table).update({ category: next }).eq("category", current.name);
+    if (error) fail(error);
+  }
+  const { error } = await supabase.from("categories").update({ name: next }).eq("id", categoryId);
+  if (error) fail(error);
+  const { data: links, error: lErr } = await supabase.from("budget_categories").select("budget_id").eq("category_id", categoryId);
+  if (lErr) fail(lErr);
   for (const l of links || []) await recomputeSpent(l.budget_id);
 }
 
