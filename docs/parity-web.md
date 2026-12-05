@@ -24,6 +24,14 @@ The `mobile-parity` session tracks the other direction (web features that mobile
 
 Options: (A) keep the web page and route invite, resend and remove through the `members` function; (B) replace it with mobile's server-backed page and drop roles. Both mean rewriting about 2,300 lines of members and auth tests, so neither was done here.
 
+### Bank CSV import: how web now differs from before, and from mobile
+
+- A wallet must be chosen; before, the import fell back to the bank-named or first wallet.
+- The dialog stays open and shows the result (as the PDF import does) instead of closing.
+- Rows with no matching category rule get `Lainnya` (was `Belanja`). Web applies category rules; mobile always saves `Lainnya`.
+- A row with a blank description is named by its position in the file (mobile numbers it among the new rows), so such a row imported on one app may repeat when the same file is imported on the other.
+- Follow-up for both apps: the repeat check reads every `BANK_CSV` draft with no paging, so past the API's row cap (1000 by default) older imports would no longer be detected.
+
 ## Already at parity (different shape)
 
 - Budget history → web budget page period picker (12 periods).
@@ -35,6 +43,7 @@ Options: (A) keep the web page and route invite, resend and remove through the `
 - Language screen → web header/preferences.
 - Receipt scan (smart / local) → web scan modal has both modes.
 - Calculator on amount fields → web `CalculatorModal`.
+- Deleting a transfer puts both wallet balances back → web does this too (`walletDeltas` in the transaction delete path).
 
 ## Skipped: phone-only
 
@@ -46,6 +55,7 @@ Options: (A) keep the web page and route invite, resend and remove through the `
 | Draggable sheets, native dialogs | Platform UI; web uses dialogs. |
 | Home menu grid, bottom tabs | Phone navigation; web has the sidebar. |
 | On-device ML Kit OCR | Native module; web uses its own OCR in the scan modal. |
+| Live camera receipt scan (`expo-camera` view) | The web scan dialog takes an image file (`accept="image/*"`); on a phone browser that picker already offers the camera, so a live preview adds little. |
 | EAS builds / OTA updates | Mobile delivery only. |
 
 ## Out of scope here
