@@ -270,6 +270,19 @@ describe("RecurringAutoRunner (mounted in the authenticated layout)", () => {
     expect(ruleRow("rule-1").next_due_date).toBe(yesterday());
   });
 
+  it("catches up again when the tab is shown after a rule fell due", async () => {
+    setRules({ name: "Later", amount: 1000, interval: "WEEKLY", next_due_date: "2999-01-01" });
+    renderWith(<RecurringAutoRunner />, user);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(autoTxs()).toHaveLength(0);
+
+    // The rule falls due while the tab sits in the background.
+    ruleRow("rule-1").next_due_date = yesterday();
+    fireEvent(document, new window.Event("visibilitychange"));
+    await screen.findByText(/transaksi berulang dibuat otomatis/);
+    expect(autoTxs().length).toBeGreaterThanOrEqual(1);
+  });
+
   it("shows an error notice when the run fails", async () => {
     setRules({ name: "Due", amount: 1000, interval: "WEEKLY", next_due_date: yesterday() });
     fakeSupabase.failTable("transactions", "insert denied");

@@ -35,6 +35,13 @@ export const RecurringAutoRunner: React.FC = () => {
   useEffect(() => {
     if (!userId || !queryClient) return;
     void runRecurringAndRefresh(queryClient);
+    // A tab can stay open for days: catch up whenever it is shown again (as the mobile app does on
+    // returning to the foreground). Overlapping runs share one, see runRecurringAndRefresh.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void runRecurringAndRefresh(queryClient);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [userId, queryClient]);
 
   if (!user || !notice) return null;
