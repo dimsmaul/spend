@@ -17,6 +17,7 @@ import { id as inbox } from "@/features/inbox/i18n/i18n";
 import { id as recurring } from "@/features/recurring/i18n/i18n";
 import { id as goals } from "@/features/goals/i18n/i18n";
 import { id as debts } from "@/features/debts/i18n/i18n";
+import { id as bots } from "@/features/bots/i18n/i18n";
 
 export const id: TranslationDictionary = {
   nav: {
@@ -163,4 +164,5 @@ export const id: TranslationDictionary = {
   ...recurring,
   ...goals,
   ...debts,
+  ...bots,
 };

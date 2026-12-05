@@ -3,6 +3,7 @@ import { useI18n } from "@/i18n";
 import { CutoffCard } from "@/features/cutoff";
 import { CategoryRulesCard } from "@/features/categories";
 import { AiSettingsCard } from "@/features/ai";
+import { BotsCard } from "@/features/bots";
 import { useSettingsPage } from "../hooks/use-settings-page";
 import { usePinForm } from "../hooks/use-pin-form";
 import { ProfilePreferencesCard } from "../components/profile-preferences-card";
@@ -33,6 +34,7 @@ export const SettingsPage: React.FC = () => {
       <CutoffCard />
       <CategoryRulesCard />
       <AiSettingsCard />
+      <BotsCard />
       <ProfileSecurityCard pinEnabled={page.pinEnabled} onOpenPin={pinForm.open} />
       <ProfileBackupCard onExportJson={page.exportJson} onExportCsv={page.exportCsv} />
 
