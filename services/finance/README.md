@@ -1,0 +1,97 @@
+# Finance service
+
+Company bookkeeping for Spend: chart of accounts, fiscal years, journals and reports (this part),
+then invoices/bills and Indonesian tax (next parts). Its own Supabase project (database + one Edge
+Function, `finance`). It has no users of its own: for every request it asks the tenant service what
+the caller may do (`GET {TENANT_SERVICE_URL}/tenants/:id/access`, forwarding the caller's
+`Authorization`). Contract and endpoint list: [`../CONTRACT.md`](../CONTRACT.md).
+
+## Secrets
+
+| Secret | Value |
+| --- | --- |
+| `TENANT_SERVICE_URL` | e.g. `https://<tenant-ref>.supabase.co/functions/v1/tenant`. Missing: every route answers `503 finance_disabled`. |
+
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are built in.
+
+## Deploy
+
+```sh
+cd services/finance
+supabase link --project-ref <finance-ref>
+supabase db push                                   # runs supabase/migrations/*.sql
+supabase secrets set TENANT_SERVICE_URL=https://<tenant-ref>.supabase.co/functions/v1/tenant
+supabase functions deploy finance --no-verify-jwt  # the token comes from another project
+```
+
+Then, once per company, call `POST /tenants/:tenantId/setup` (seeds the chart of accounts and the
+account mapping) and create a fiscal year; nothing can be posted outside an OPEN fiscal year.
+
+## Tests
+
+`bun test services/finance` from the repo root. SQL tests run the migrations in `@electric-sql/pglite`.
+
+## Code layout (`supabase/functions/finance/`)
+
+| File | Role |
+| --- | --- |
+| `index.ts` | Deno entry only |
+| `handler.ts` | CORS, `finance_disabled`, router, access check, permission check, SQL error mapping (`SQL_ERRORS`) |
+| `route.ts` | `Route`, `Ctx`, response helpers (`reply`, `fail`, `csv`), `HttpError`, validators |
+| `db.ts` | PostgREST/RPC client, scoped to the tenant |
+| `money.ts` | contract maths and `WHT_PRESETS` |
+| `ledger.ts` | accounts, settings, fiscal years, journals, reports |
+| `documents.ts`, `tax.ts` | empty `routes: Route[]` for the next tasks |
+
+### Adding routes (documents.ts, tax.ts)
+
+Export `routes: Route[]`; `handler.ts` already includes both files. A route is a method, a pattern
+relative to `/tenants/:tenantId`, one permission key, and `run(ctx)`:
+
+```ts
+import { reply, uuid, date, type Route } from "./route.ts";
+
+export const routes: Route[] = [
+  {
+    method: "POST",
+    pattern: "/invoices/:id/post",
+    permission: "finance.invoices.manage",
+    async run({ db, params, tenantId, user }) {
+      await db.rpc("post_invoice", { p_id: uuid(params.id), p_user: user.user_id });
+      return reply(200, await db.one("invoices", { where: { id: params.id } })); // or just return the object
+    },
+  },
+];
+```
+
+- By the time `run` is called the caller is authenticated, is a member of `tenantId`, holds
+  `permission`, and `body` is parsed JSON (`{}` if none).
+- `ctx.db` filters every select/update/remove by `tenant_id` and fills it in on insert/upsert.
+  `db.rpc` is not scoped: pass `tenantId` as the SQL function's argument and have the function check it.
+- Return a plain value (sent as 200 JSON) or a `Response` (`reply(201, …)`, `csv(text, "x.csv")`).
+  Refuse with `throw new HttpError(409, "some_code")` or a validator (`uuid`, `date`, `text`,
+  `money`, `oneOf`, `optText`, all throw 400).
+- A SQL function signals errors with `raise exception '<snake_case_code>'`. `handler.ts` passes the
+  message through as `{ error }` with status 409 unless `SQL_ERRORS` lists another status; add new
+  codes there. SQLSTATE 23505 becomes `duplicate`, 23503 `in_use`, 23514/22P02 `invalid_input`.
+- New migrations go in `supabase/migrations/NNNN_*.sql` (RLS on, no policies). To test them, load
+  `0001_ledger.sql` and then the new file in pglite, as `test/ledger-sql.test.ts` does.
+
+## Ledger notes
+
+- Reports use every non-DRAFT entry (VOID entries and their REVERSAL cancel out). Balances in the
+  trial balance are debit minus credit (debit positive). The balance sheet shows liabilities and
+  equity as positive numbers; `equity.current_profit` is all revenue minus expense up to `as_of`
+  (there are no year-end closing entries).
+- Journal numbers are `JV-<year of the entry date>-NNNN`, per company.
+- Manual journals only: `POST/PATCH/DELETE /journals` and `/post` and `/void` refuse entries made by
+  invoices or bills (`not_manual`); those are voided through their document.
+
+## Documents
+
+_To be filled in by the documents task (contacts, invoices, bills, payments)._
+
+## Tax
+
+_To be filled in by the tax task (PPN recap, withholding, Coretax CSV columns and the note to check
+them against the current DJP template)._
