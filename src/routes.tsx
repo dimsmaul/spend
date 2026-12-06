@@ -12,6 +12,14 @@ import { AdvisorPage } from "@/features/advisor";
 import { ProfilePage, SettingsPage } from "@/features/profile";
 import { MembersPage } from "@/features/members";
 import { TenantSettingsPage } from "@/features/tenant";
+import {
+  AccountsPage,
+  FinanceOverviewPage,
+  FinanceReportsPage,
+  FiscalYearsPage,
+  JournalsPage,
+  TaxPage,
+} from "@/features/finance";
 import { CalendarPage } from "@/features/calendar";
 import { AuthPage, SetupPage, AuthCallbackPage, ProtectedRoute } from "@/features/auth";
 
@@ -54,6 +62,13 @@ const protectedRoutes: RouteObject[] = [
   { path: "/members", element: <MembersPage /> },
   { path: "/users", element: <MembersPage /> },
   { path: "/tenant/settings", element: <TenantSettingsPage /> },
+  // finance (contacts, invoices and bills routes go here)
+  { path: "/finance", element: <FinanceOverviewPage /> },
+  { path: "/finance/accounts", element: <AccountsPage /> },
+  { path: "/finance/fiscal-years", element: <FiscalYearsPage /> },
+  { path: "/finance/journals", element: <JournalsPage /> },
+  { path: "/finance/reports", element: <FinanceReportsPage /> },
+  { path: "/finance/tax", element: <TaxPage /> },
   { path: "/profile", element: <ProfilePage /> },
   { path: "/settings", element: <SettingsPage /> },
 ];
