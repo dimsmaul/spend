@@ -89,7 +89,50 @@ export const routes: Route[] = [
 
 ## Documents
 
-_To be filled in by the documents task (contacts, invoices, bills, payments)._
+Migration `0002_documents.sql`; routes in `documents.ts` (invoices and bills share one config).
+
+**Endpoints** (under `/tenants/:tenantId`)
+
+| Path | Notes |
+| --- | --- |
+| `GET/POST /contacts`, `GET/PATCH/DELETE /contacts/:id` | `?kind&q&active&page`. `kind=CUSTOMER` also returns `BOTH` (same for `VENDOR`). DELETE of a contact that has invoices/bills: `409 contact_in_use`, deactivate with `PATCH {is_active:false}`. |
+| `GET /invoices`, `GET /bills` | `?status&contact_id&from&to&page&page_size` (from/to on document `date`), newest first, each item has `contact: {id,name}` |
+| `GET /invoices/:id` | document + `contact`, `lines[]`, `payments[]` |
+| `POST /invoices`, `PATCH /invoices/:id` | creates / edits a DRAFT. Totals (`subtotal, dpp, ppn, total, wht_amount`) are computed server-side with `money.ts`; PATCH merges the given fields over the draft and replaces the lines when `lines` is sent. `due_date` defaults to `date`, `wht_rate` is a fraction (0.02) and is ignored when `wht_type` is `NONE`. |
+| `DELETE /invoices/:id` | DRAFT only (`409 not_draft`) |
+| `POST /invoices/:id/post` | DRAFT to POSTED, assigns the number, posts the journal; returns the document |
+| `POST /invoices/:id/void` `{date?}` | POSTED without payments only (`409 has_payments`); date defaults to today |
+| `POST /invoices/:id/payments` `{date, amount, wht_amount?, cash_account_id}` | returns the payment row (201) |
+| the same set under `/bills` | body also takes `vendor_ref` |
+
+Errors besides the usual ones: `contact_not_found`, `contact_kind_mismatch` (invoice needs CUSTOMER/BOTH,
+bill VENDOR/BOTH), `account_not_found`, `account_inactive`, `invalid_lines`, `invalid_qty`, `invalid_rate`,
+`invalid_due_date`, `document_empty`, `document_inconsistent` (lines do not add up to `subtotal`),
+`not_payable` (payment on a DRAFT/VOID/PAID document), `payment_exceeds_outstanding`, `invalid_amount`,
+`wht_not_allowed` (withholding on a document whose `wht_type` is `NONE`), `invalid_cash_account` (must be
+an ASSET account of the company), `account_mapping_missing`, `period_closed`.
+
+**Journals** (all through `create_posted_journal`, dated as shown; zero amounts are left out)
+
+| Action | Journal |
+| --- | --- |
+| post invoice (document date) | Dr Piutang `total` / Cr each line's account `amount` / Cr PPN Keluaran `ppn` |
+| pay invoice (payment date) | Dr cash `amount` / Dr PPh 23 or PPh 4(2) Dibayar Dimuka `wht` / Cr Piutang `amount + wht` |
+| post bill | Dr each line's account `amount` / Dr PPN Masukan `ppn` / Cr Utang Usaha `total` |
+| pay bill | Dr Utang Usaha `amount + wht` / Cr cash `amount` / Cr Utang PPh 23 or 4(2) `wht` |
+| void | `reverse_journal` dated `date`; original entry VOID, the reversal is a `REVERSAL` entry |
+
+PPh 23 or 4(2) accounts follow the document's `wht_type`. Numbers: `INV-YYYY-NNNN`, `BILL-YYYY-NNNN`
+(year of the document date, numbered when posted). Entries carry `source_type` `INVOICE`,
+`INVOICE_PAYMENT`, `BILL`, `BILL_PAYMENT`.
+
+**Statuses**: `DRAFT` to `POSTED` (post) to `PARTIAL` (some paid) to `PAID`
+(`paid_amount + wht_settled = total`), or `POSTED` to `VOID`. Outstanding = `total - paid_amount - wht_settled`;
+each payment needs `amount + wht_amount > 0` and at most the outstanding. A payment may settle more or
+less withholding than the document's own `wht_amount`; only the outstanding cap is enforced.
+
+The SQL functions take an optional trailing `p_tenant`; the routes always pass it, so a document id from
+another company answers `not_found`. Posting and paying lock the document row.
 
 ## Tax
 
