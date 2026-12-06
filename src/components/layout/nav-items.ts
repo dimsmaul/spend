@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   FileBarChart,
+  FileText,
   Handshake,
   Inbox,
   Landmark,
@@ -13,8 +14,10 @@ import {
   Percent,
   PiggyBank,
   Receipt,
+  ReceiptText,
   Repeat,
   Target,
+  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -65,9 +68,12 @@ export interface CompanyNavItem extends NavItem {
 /** The "Company" group, shown only with the tenant service on and a company active. */
 export const COMPANY_NAV_ITEMS: CompanyNavItem[] = [
   { path: "/tenant/settings", label: "tenant.navSettings", icon: Building2 },
-  // finance (append contacts, invoices and bills here; their pages go in features/finance)
+  // finance (pages live in features/finance)
   { path: "/finance", label: "finance.nav.overview", icon: Landmark, permission: "finance.accounts.read", needsFinance: true },
   { path: "/finance/accounts", label: "finance.nav.accounts", icon: BookOpen, permission: "finance.accounts.read", needsFinance: true },
+  { path: "/finance/contacts", label: "finance.nav.contacts", icon: Users, permission: "finance.contacts.read", needsFinance: true },
+  { path: "/finance/invoices", label: "finance.nav.invoices", icon: FileText, permission: "finance.invoices.read", needsFinance: true },
+  { path: "/finance/bills", label: "finance.nav.bills", icon: ReceiptText, permission: "finance.bills.read", needsFinance: true },
   { path: "/finance/journals", label: "finance.nav.journals", icon: NotebookText, permission: "finance.journals.read", needsFinance: true },
   { path: "/finance/reports", label: "finance.nav.reports", icon: FileBarChart, permission: "finance.reports.read", needsFinance: true },
   { path: "/finance/tax", label: "finance.nav.tax", icon: Percent, permission: "finance.tax.read", needsFinance: true },

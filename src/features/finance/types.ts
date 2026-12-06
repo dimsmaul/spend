@@ -173,3 +173,109 @@ export interface WhtRecap {
   }[];
   total: number;
 }
+
+export const CONTACT_KINDS = ["CUSTOMER", "VENDOR", "BOTH"] as const;
+export type ContactKind = (typeof CONTACT_KINDS)[number];
+
+export interface Contact {
+  id: string;
+  kind: ContactKind;
+  name: string;
+  npwp: string | null;
+  nik: string | null;
+  address: string | null;
+  email: string | null;
+  is_active: boolean;
+}
+
+export type ContactInput = Omit<Contact, "id">;
+
+export interface ContactFilters {
+  kind?: string;
+  q?: string;
+  active?: string;
+  page?: number;
+}
+
+/** "invoices" are sold to customers, "bills" bought from vendors; the service paths are the same words. */
+export type DocKind = "invoices" | "bills";
+export const DOC_STATUSES = ["DRAFT", "POSTED", "PARTIAL", "PAID", "VOID"] as const;
+export type DocStatus = (typeof DOC_STATUSES)[number];
+
+export interface DocRow {
+  id: string;
+  number: string | null;
+  vendor_ref?: string | null;
+  contact_id: string;
+  date: string;
+  due_date: string;
+  ppn_mode: "NONE" | "DPP_NILAI_LAIN" | "FULL";
+  subtotal: number;
+  dpp: number;
+  ppn: number;
+  total: number;
+  wht_type: "NONE" | WhtType;
+  wht_rate: number;
+  wht_amount: number;
+  paid_amount: number;
+  wht_settled: number;
+  status: DocStatus;
+  memo: string | null;
+  contact?: { id: string; name: string };
+}
+
+export interface DocLine {
+  id?: string;
+  description: string;
+  qty: number;
+  unit_price: number;
+  amount?: number;
+  account_id: string;
+}
+
+export interface DocPayment {
+  id: string;
+  date: string;
+  amount: number;
+  wht_amount: number;
+  cash_account_id: string;
+}
+
+export interface DocDetail extends DocRow {
+  lines: DocLine[];
+  payments: DocPayment[];
+}
+
+export interface DocInput {
+  contact_id: string;
+  date: string;
+  due_date: string;
+  ppn_mode: DocRow["ppn_mode"];
+  wht_type: DocRow["wht_type"];
+  wht_rate: number;
+  memo: string | null;
+  vendor_ref?: string | null;
+  lines: { description: string; qty: number; unit_price: number; account_id: string }[];
+}
+
+export interface DocFilters {
+  status?: string;
+  contact_id?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+}
+
+export interface PaymentInput {
+  date: string;
+  amount: number;
+  wht_amount: number;
+  cash_account_id: string;
+}
+
+export interface WhtPreset {
+  key: string;
+  wht_type: WhtType;
+  label: string;
+  rate: number;
+}

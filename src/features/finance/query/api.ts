@@ -3,6 +3,17 @@ import type {
   Account,
   AccountInput,
   BalanceSheet,
+  Contact,
+  ContactFilters,
+  ContactInput,
+  DocDetail,
+  DocFilters,
+  DocInput,
+  DocKind,
+  DocPayment,
+  DocRow,
+  PaymentInput,
+  WhtPreset,
   FiscalYear,
   GeneralLedger,
   JournalDetail,
@@ -80,6 +91,32 @@ export const ppnRecap = (t: string, year: number, month: number) =>
   call<PpnRecap>(t, `/tax/ppn${qs({ year, month })}`);
 export const whtRecap = (t: string, year: number, month: number, type: WhtType, side: WhtSide) =>
   call<WhtRecap>(t, `/tax/withholding${qs({ year, month, type, side })}`);
+export const listContacts = (t: string, f: ContactFilters, pageSize: number) =>
+  call<List<Contact>>(t, `/contacts${qs({ ...f, page_size: pageSize })}`);
+export const createContact = (t: string, body: ContactInput) => call<Contact>(t, "/contacts", { method: "POST", body });
+export const updateContact = (t: string, contactId: string, body: Partial<ContactInput>) =>
+  call<Contact>(t, `/contacts/${id(contactId)}`, { method: "PATCH", body });
+export const deleteContact = (t: string, contactId: string) =>
+  call<{ ok: true }>(t, `/contacts/${id(contactId)}`, { method: "DELETE" });
+
+export const listDocuments = (t: string, kind: DocKind, f: DocFilters, pageSize: number) =>
+  call<List<DocRow>>(t, `/${kind}${qs({ ...f, page_size: pageSize })}`);
+export const getDocument = (t: string, kind: DocKind, docId: string) =>
+  call<DocDetail>(t, `/${kind}/${id(docId)}`);
+export const createDocument = (t: string, kind: DocKind, body: DocInput) =>
+  call<DocDetail>(t, `/${kind}`, { method: "POST", body });
+export const updateDocument = (t: string, kind: DocKind, docId: string, body: DocInput) =>
+  call<DocDetail>(t, `/${kind}/${id(docId)}`, { method: "PATCH", body });
+export const deleteDocument = (t: string, kind: DocKind, docId: string) =>
+  call<{ ok: true }>(t, `/${kind}/${id(docId)}`, { method: "DELETE" });
+export const postDocument = (t: string, kind: DocKind, docId: string) =>
+  call<DocDetail>(t, `/${kind}/${id(docId)}/post`, { method: "POST" });
+export const voidDocument = (t: string, kind: DocKind, docId: string, date: string) =>
+  call<DocDetail>(t, `/${kind}/${id(docId)}/void`, { method: "POST", body: { date } });
+export const payDocument = (t: string, kind: DocKind, docId: string, body: PaymentInput) =>
+  call<DocPayment>(t, `/${kind}/${id(docId)}/payments`, { method: "POST", body });
+export const whtPresets = (t: string) => call<List<WhtPreset>>(t, "/tax/presets");
+
 /** The CSV text of an export. */
 export const exportCsv = (t: string, kind: "efaktur" | "bupot", year: number, month: number, type?: WhtType) =>
   call<string>(t, `/tax/export/${kind}.csv${qs({ year, month, type })}`);

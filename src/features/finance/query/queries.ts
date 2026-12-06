@@ -1,5 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { JournalFilters, JournalInput, Settings, WhtSide, WhtType } from "../types";
+import type {
+  ContactFilters,
+  ContactInput,
+  DocFilters,
+  DocInput,
+  DocKind,
+  JournalFilters,
+  JournalInput,
+  PaymentInput,
+  Settings,
+  WhtSide,
+  WhtType,
+} from "../types";
 import * as api from "./api";
 
 /** Every key starts with ["finance", tenantId], so one invalidation refreshes a company's finance data. */
@@ -12,9 +24,15 @@ export const financeKeys = {
   journal: (t: string, id: string) => ["finance", t, "journal", id] as const,
   report: (t: string, name: string, ...args: unknown[]) => ["finance", t, "report", name, ...args] as const,
   tax: (t: string, name: string, ...args: unknown[]) => ["finance", t, "tax", name, ...args] as const,
+  contacts: (t: string, f: object, size: number) => ["finance", t, "contacts", f, size] as const,
+  documents: (t: string, k: DocKind, f: DocFilters) => ["finance", t, "documents", k, f] as const,
+  document: (t: string, k: DocKind, id: string) => ["finance", t, "document", k, id] as const,
 };
 
 export const JOURNAL_PAGE_SIZE = 20;
+export const LIST_PAGE_SIZE = 20;
+/** The service's largest page; pickers load this many contacts. */
+export const PICKER_PAGE_SIZE = 200;
 
 const on = (tenantId: string, enabled = true) => !!tenantId && enabled;
 
@@ -112,3 +130,52 @@ export const useDeleteJournal = (t: string) => useFinanceMutation(t, (id: string
 export const usePostJournal = (t: string) => useFinanceMutation(t, (id: string) => api.postJournal(t, id));
 export const useVoidJournal = (t: string) =>
   useFinanceMutation(t, (v: { id: string; date: string }) => api.voidJournal(t, v.id, v.date));
+
+export const useContacts = (t: string, f: ContactFilters, pageSize = LIST_PAGE_SIZE, enabled = true) =>
+  useQuery({
+    queryKey: financeKeys.contacts(t, f, pageSize),
+    queryFn: () => api.listContacts(t, f, pageSize),
+    enabled: on(t, enabled),
+  });
+
+export const useCreateContact = (t: string) => useFinanceMutation(t, (b: ContactInput) => api.createContact(t, b));
+export const useUpdateContact = (t: string) =>
+  useFinanceMutation(t, (v: { id: string; body: Partial<ContactInput> }) => api.updateContact(t, v.id, v.body));
+export const useDeleteContact = (t: string) => useFinanceMutation(t, (id: string) => api.deleteContact(t, id));
+
+export const useDocuments = (t: string, k: DocKind, f: DocFilters) =>
+  useQuery({
+    queryKey: financeKeys.documents(t, k, f),
+    queryFn: () => api.listDocuments(t, k, f, LIST_PAGE_SIZE),
+    enabled: on(t),
+  });
+
+export const useDocument = (t: string, k: DocKind, id: string | null) =>
+  useQuery({
+    queryKey: financeKeys.document(t, k, id ?? ""),
+    queryFn: () => api.getDocument(t, k, id!),
+    enabled: on(t, !!id),
+  });
+
+/** Withholding presets need finance.tax.read; callers pass `enabled` false without it. */
+export const useWhtPresets = (t: string, enabled = true) =>
+  useQuery({
+    queryKey: financeKeys.tax(t, "presets"),
+    queryFn: () => api.whtPresets(t),
+    enabled: on(t, enabled),
+    staleTime: Infinity,
+  });
+
+export const useCreateDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (b: DocInput) => api.createDocument(t, k, b));
+export const useUpdateDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (v: { id: string; body: DocInput }) => api.updateDocument(t, k, v.id, v.body));
+export const useDeleteDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (id: string) => api.deleteDocument(t, k, id));
+export const usePostDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (id: string) => api.postDocument(t, k, id));
+export const useVoidDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (v: { id: string; date: string }) => api.voidDocument(t, k, v.id, v.date));
+/** Returns the payment; the invalidation refetches the document. */
+export const usePayDocument = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (v: { id: string; body: PaymentInput }) => api.payDocument(t, k, v.id, v.body));

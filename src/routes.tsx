@@ -14,7 +14,10 @@ import { MembersPage } from "@/features/members";
 import { TenantSettingsPage } from "@/features/tenant";
 import {
   AccountsPage,
+  BillsPage,
+  ContactsPage,
   FinanceOverviewPage,
+  InvoicesPage,
   FinanceReportsPage,
   FiscalYearsPage,
   JournalsPage,
@@ -62,7 +65,9 @@ const protectedRoutes: RouteObject[] = [
   { path: "/members", element: <MembersPage /> },
   { path: "/users", element: <MembersPage /> },
   { path: "/tenant/settings", element: <TenantSettingsPage /> },
-  // finance (contacts, invoices and bills routes go here)
+  { path: "/finance/contacts", element: <ContactsPage /> },
+  { path: "/finance/invoices", element: <InvoicesPage /> },
+  { path: "/finance/bills", element: <BillsPage /> },
   { path: "/finance", element: <FinanceOverviewPage /> },
   { path: "/finance/accounts", element: <AccountsPage /> },
   { path: "/finance/fiscal-years", element: <FiscalYearsPage /> },

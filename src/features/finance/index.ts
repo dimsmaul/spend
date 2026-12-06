@@ -4,6 +4,8 @@ export { FiscalYearsPage } from "./view/fiscal-years-page";
 export { JournalsPage } from "./view/journals-page";
 export { FinanceReportsPage } from "./view/reports-page";
 export { TaxPage } from "./view/tax-page";
+export { ContactsPage } from "./view/contacts-page";
+export { InvoicesPage, BillsPage } from "./view/documents-page";
 
 // building blocks for the next finance pages (contacts, invoices, bills)
 export { FinanceGate } from "./components/finance-gate";
