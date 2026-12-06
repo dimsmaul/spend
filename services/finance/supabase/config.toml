@@ -1,0 +1,4 @@
+project_id = "spend-finance"
+
+[functions.finance]
+verify_jwt = false
