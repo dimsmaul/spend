@@ -269,7 +269,7 @@ describe("documents: post, void and payments", () => {
   });
 
   it("voids a payment through void_payment and returns the document; the payment must belong to it", async () => {
-    const { send, calls } = setup({ db: { "GET payments": (c: any) => [{ id: PAY }], "GET bills": [{ id: DOC, status: "POSTED" }], "POST rpc/void_payment": null } });
+    const { send, calls } = setup({ db: { "GET payments": () => [{ id: PAY }], "GET bills": [{ id: DOC, status: "POSTED" }], "POST rpc/void_payment": null } });
     const r = await send("POST", `/bills/${DOC}/payments/${PAY}/void`, { date: "2026-03-25" });
     expect(r).toMatchObject({ status: 200, body: { id: DOC, payments: [{ id: PAY }] } });
     expect(calls.find((c) => c.url.pathname.endsWith("rpc/void_payment"))!.body).toEqual({ p_payment_id: PAY, p_date: "2026-03-25", p_user: USER, p_tenant: TENANT });

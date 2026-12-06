@@ -18,7 +18,7 @@ const refused = async (sql: string, params: unknown[] = []) => {
   return null;
 };
 
-let cash: string, sales: string, expense: string;
+let cash: string, sales: string;
 let otherTenantAccount: string;
 
 const account = async (tenant: string, code: string) =>
@@ -38,7 +38,6 @@ beforeAll(async () => {
   await q("insert into fiscal_years (tenant_id, name, start_date, end_date, status) values ($1, 'FY 2025', '2025-01-01', '2025-12-31', 'CLOSED')", [A]);
   cash = await account(A, "1-1100");
   sales = await account(A, "4-1000");
-  expense = await account(A, "6-1000");
   otherTenantAccount = await account(B, "1-1100");
 });
 
