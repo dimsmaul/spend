@@ -34,7 +34,7 @@ export const MembersTab: React.FC<{ tenantId: string }> = ({ tenantId }) => {
   const iAmOwner = !!active?.role.is_system;
 
   const members = useMembers(tenantId, can("tenant.members.read"));
-  const roles = useRoles(tenantId);
+  const roles = useRoles(tenantId, can("tenant.members.read") || can("tenant.roles.manage"));
   const invitations = useInvitations(tenantId, canManage);
   const updateMember = useUpdateMember(tenantId);
   const removeMember = useRemoveMember(tenantId);

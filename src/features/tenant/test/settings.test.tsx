@@ -161,6 +161,24 @@ describe("Members tab", () => {
     expect(calls.find((c) => c.key === "PATCH /tenants/t1/members/u2")!.body).toEqual({ role_id: VIEWER.id });
   });
 
+  it("refetches /me after changing a role so permissions refresh", async () => {
+    const calls = api({ "PATCH /tenants/t1/members/u2": () => ({}) });
+    renderWithProviders(<TenantSettingsPage />);
+    await openTab("Members");
+    const row = await screen.findByTestId("member-u2");
+    const before = calls.filter((c) => c.key === "GET /me").length;
+    click(within(row).getByRole("combobox"));
+    pickOption(await screen.findByRole("option", { name: "Viewer" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "GET /me").length).toBeGreaterThan(before));
+  });
+
+  it("shows no Members tab for a roles-manage-only user", async () => {
+    api({}, meOf([tenantOf("t1", "Acme", ACCOUNTANT, ["tenant.roles.manage"])]));
+    renderWithProviders(<TenantSettingsPage />);
+    await screen.findByRole("tab", { name: "Roles & Access" });
+    expect(screen.queryByRole("tab", { name: "Members" })).toBeNull();
+  });
+
   it("an Admin cannot touch the Owner, but can leave", async () => {
     const admin = { id: "r-admin", name: "Admin", is_system: false };
     api({}, meOf([tenantOf("t1", "Acme", admin, ALL_PERMS)]));
