@@ -106,6 +106,8 @@ alter table document_counters enable row level security;
 
 create function fiscal_year_no_overlap() returns trigger language plpgsql as $$
 begin
+  -- serialise per tenant, so two concurrent inserts cannot both pass the check below
+  perform pg_advisory_xact_lock(hashtext(new.tenant_id::text));
   if exists (
     select 1 from fiscal_years f
     where f.tenant_id = new.tenant_id and f.id <> new.id
@@ -370,4 +372,34 @@ begin
     retained_earnings_account_id = coalesce(s.retained_earnings_account_id, (select id from accounts where tenant_id = p_tenant and code = '3-2000')),
     updated_at = now()
   where s.tenant_id = p_tenant;
+end $$;
+
+-- ---------------------------------------------------------------- privileges
+-- Only the service key (service_role) calls these; PostgREST must not expose them to anon or
+-- authenticated users. The role check keeps the file runnable where those roles do not exist (pglite).
+revoke execute on function
+  fiscal_year_no_overlap(), journal_entry_guard(), journal_line_guard(),
+  next_number(uuid, text, int), insert_journal_lines(uuid, uuid, jsonb),
+  create_draft_journal(uuid, date, text, text, uuid, jsonb, uuid),
+  save_draft_journal(uuid, uuid, date, text, jsonb), post_journal(uuid, uuid),
+  create_posted_journal(uuid, date, text, text, uuid, jsonb, uuid), reverse_journal(uuid, date, uuid),
+  report_trial_balance(uuid, date, date), report_general_ledger(uuid, uuid, date, date),
+  seed_chart_of_accounts(uuid)
+from public;
+
+do $$
+declare r text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke execute on function
+        fiscal_year_no_overlap(), journal_entry_guard(), journal_line_guard(),
+        next_number(uuid, text, int), insert_journal_lines(uuid, uuid, jsonb),
+        create_draft_journal(uuid, date, text, text, uuid, jsonb, uuid),
+        save_draft_journal(uuid, uuid, date, text, jsonb), post_journal(uuid, uuid),
+        create_posted_journal(uuid, date, text, text, uuid, jsonb, uuid), reverse_journal(uuid, date, uuid),
+        report_trial_balance(uuid, date, date), report_general_ledger(uuid, uuid, date, date),
+        seed_chart_of_accounts(uuid) from %I', r);
+    end if;
+  end loop;
 end $$;

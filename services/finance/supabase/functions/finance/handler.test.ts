@@ -285,6 +285,62 @@ describe("finance handler: ledger", () => {
     expect(pl).toMatchObject({ revenue: { total: 700 }, expense: { total: 500 }, net: 200 });
   });
 
+  it("balance sheet splits profit at the fiscal year start, across two years", async () => {
+    // 2025: revenue 1000, expense 400 (profit 600). 2026 to date: revenue 700, expense 500 (profit 200).
+    // Capital 1000 + retained-earnings account 100; liabilities 300; assets = 2200.
+    const r = (code: string, type: string, opening: number, closing: number) => ({
+      account_id: code, code, name: code, type, opening, debit: 0, credit: 0, closing,
+    });
+    const rows = [
+      r("1-1100", "ASSET", 1700, 2200), r("2-1100", "LIABILITY", -300, -300), r("3-1000", "EQUITY", -1000, -1000),
+      r("3-2000", "EQUITY", -100, -100), r("4-1000", "REVENUE", -1000, -1700), r("6-1000", "EXPENSE", 400, 900),
+    ];
+    const fy = setup({ db: { "POST rpc/report_trial_balance": rows, "GET fiscal_years": [{ start_date: "2026-04-01" }] } });
+    const bs = (await fy.send("GET", "/reports/balance-sheet?as_of=2026-12-31")).body;
+    expect(bs.equity).toMatchObject({ retained_profit: 600, current_profit: 200, current_profit_from: "2026-04-01", total: 1900 });
+    expect(bs.equity.items.map((i: any) => i.balance)).toEqual([1000, 100]);
+    expect(bs.assets.total).toBe(bs.liabilities.total + bs.equity.total);
+    const rpc = fy.calls.find((c) => c.url.pathname.endsWith("report_trial_balance"))!;
+    expect(rpc.body).toEqual({ p_tenant: TENANT, p_from: "2026-04-01", p_to: "2026-12-31" });
+    const lookup = fy.calls.find((c) => c.url.pathname.endsWith("fiscal_years"))!;
+    expect(lookup.url.searchParams.get("start_date")).toBe("lte.2026-12-31");
+    expect(lookup.url.searchParams.get("end_date")).toBe("gte.2026-12-31");
+
+    // no fiscal year covers as_of: calendar year
+    const none = setup({ db: { "POST rpc/report_trial_balance": rows } });
+    const bs2 = (await none.send("GET", "/reports/balance-sheet?as_of=2026-12-31")).body;
+    expect(bs2.equity).toMatchObject({ current_profit_from: "2026-01-01", retained_profit: 600, current_profit: 200 });
+    expect(none.calls.find((c) => c.url.pathname.endsWith("report_trial_balance"))!.body.p_from).toBe("2026-01-01");
+  });
+
+  it("refuses a type change on an account with journal lines, and parent cycles at any depth", async () => {
+    const A = CASH, B = SALES, C = ENTRY;
+    const used = setup({ db: { "GET accounts": [{ type: "ASSET" }], "GET journal_lines": [{ id: ENTRY }] } });
+    expect(await used.send("PATCH", `/accounts/${A}`, { type: "EXPENSE" })).toMatchObject({ status: 409, body: { error: "account_in_use" } });
+    const same = setup({ db: { "GET accounts": [{ type: "ASSET" }], "PATCH accounts": [{ id: A }], "GET journal_lines": [{ id: ENTRY }] } });
+    expect((await same.send("PATCH", `/accounts/${A}`, { type: "ASSET" })).status).toBe(200);
+    const unused = setup({ db: { "GET accounts": [{ type: "ASSET" }], "PATCH accounts": [{ id: A }] } });
+    expect((await unused.send("PATCH", `/accounts/${A}`, { type: "EXPENSE" })).status).toBe(200);
+
+    // C -> B -> A: making A a child of C closes a loop
+    const parents: Record<string, string | null> = { [C]: B, [B]: A, [A]: null };
+    const db = { "GET accounts": (call: Call) => {
+      const id = call.url.searchParams.get("id")!.replace(/^(eq|in)\.\(?|\)$/g, ""); // eq.<id> or in.(<id>)
+      return id in parents ? [{ id, parent_id: parents[id] }] : [];
+    } };
+    expect(await setup({ db }).send("PATCH", `/accounts/${A}`, { parent_id: C })).toMatchObject({ status: 400, body: { error: "invalid_parent" } });
+    expect(await setup({ db }).send("PATCH", `/accounts/${A}`, { parent_id: A })).toMatchObject({ status: 400, body: { error: "invalid_parent" } });
+    expect((await setup({ db: { ...db, "PATCH accounts": [{ id: C }] } }).send("PATCH", `/accounts/${C}`, { parent_id: A })).status).toBe(200);
+  });
+
+  it("rejects amounts beyond numeric(18,2) and maps SQLSTATE 22003", async () => {
+    const line = (amount: number) => ({ date: "2026-03-01", lines: [{ account_id: CASH, debit: amount }, { account_id: SALES, credit: amount }] });
+    expect(await setup().send("POST", "/journals", line(1e16))).toMatchObject({ status: 400, body: { error: "invalid_amount" } });
+    expect(await setup().send("POST", "/journals", line(1e20))).toMatchObject({ status: 400, body: { error: "invalid_amount" } });
+    const overflow = setup({ db: { "GET accounts": [{ id: CASH }, { id: SALES }], "POST rpc/create_draft_journal": Response.json({ code: "22003", message: "numeric field overflow" }, { status: 400 }) } });
+    expect(await overflow.send("POST", "/journals", line(5))).toMatchObject({ status: 400, body: { error: "invalid_amount" } });
+  });
+
   it("returns the general ledger", async () => {
     const { send } = setup({
       db: { "GET accounts": [{ id: CASH, code: "1-1100" }], "POST rpc/report_general_ledger": { opening: 5, items: [{ balance: 15 }] } },

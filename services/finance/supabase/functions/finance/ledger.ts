@@ -142,11 +142,26 @@ export const routes: Route[] = [
       if (body.is_active !== undefined) patch.is_active = body.is_active === true;
       if (body.parent_id !== undefined) {
         const parent = body.parent_id === null ? null : uuid(body.parent_id);
-        if (parent === id) throw bad();
-        if (parent) await assertAccounts(db, [parent]);
+        if (parent) {
+          await assertAccounts(db, [parent]);
+          // walk up from the new parent: meeting this account means it would become its own ancestor
+          const seen = new Set<string>();
+          for (let at: string | null = parent; at; ) {
+            if (at === id || seen.has(at)) throw bad("invalid_parent");
+            seen.add(at);
+            at = (await db.one("accounts", { where: { id: at }, columns: "parent_id" }))?.parent_id ?? null;
+          }
+        }
         patch.parent_id = parent;
       }
       if (!Object.keys(patch).length) throw bad();
+      if (patch.type !== undefined) {
+        const current = await db.one("accounts", { where: { id }, columns: "type" });
+        if (!current) throw new HttpError(404, "not_found");
+        if (current.type !== patch.type && (await db.one("journal_lines", { where: { account_id: id }, columns: "id" }))) {
+          throw new HttpError(409, "account_in_use");
+        }
+      }
       const [row] = await db.update("accounts", { where: { id } }, patch);
       if (!row) throw new HttpError(404, "not_found");
       return row;
@@ -337,7 +352,13 @@ export const routes: Route[] = [
     async run({ db, query, tenantId }) {
       const as_of = query.as_of ?? today();
       if (!isDate(as_of)) throw bad("invalid_date");
-      const rows = await db.rpc<Row[]>("report_trial_balance", { p_tenant: tenantId, p_from: null, p_to: as_of });
+      // Current profit runs from the start of the fiscal year containing as_of (calendar year when none).
+      const year = await db.one("fiscal_years", {
+        filter: [["start_date", "lte", as_of], ["end_date", "gte", as_of]], columns: "start_date",
+      });
+      const current_profit_from: string = year?.start_date ?? `${as_of.slice(0, 4)}-01-01`;
+      // `opening` is the balance before current_profit_from, `closing` the balance at as_of.
+      const rows = await db.rpc<Row[]>("report_trial_balance", { p_tenant: tenantId, p_from: current_profit_from, p_to: as_of });
       const section = (type: string, sign: 1 | -1) => {
         const items = rows
           .filter((r) => r.type === type && r.closing !== 0)
@@ -347,16 +368,20 @@ export const routes: Route[] = [
       const assets = section("ASSET", 1);
       const liabilities = section("LIABILITY", -1);
       const equity = section("EQUITY", -1);
-      // No year-end closing entries exist, so all revenue and expense to date is the profit.
-      const current_profit = round(
-        rows.filter((r) => r.type === "REVENUE").reduce((s, r) => s - r.closing, 0) -
-          rows.filter((r) => r.type === "EXPENSE").reduce((s, r) => s + r.closing, 0),
-      );
+      // No year-end closing entries exist, so profit is revenue minus expense, split at the year start.
+      const profit = (pick: (r: Row) => number) =>
+        round(rows.filter((r) => r.type === "REVENUE").reduce((s, r) => s - pick(r), 0) -
+          rows.filter((r) => r.type === "EXPENSE").reduce((s, r) => s + pick(r), 0));
+      const retained_profit = profit((r) => r.opening);
+      const current_profit = profit((r) => r.closing - r.opening);
       return {
         as_of,
         assets,
         liabilities,
-        equity: { ...equity, current_profit, total: round(equity.total + current_profit) },
+        equity: {
+          ...equity, retained_profit, current_profit, current_profit_from,
+          total: round(equity.total + retained_profit + current_profit),
+        },
       };
     },
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { computeDocument, round2, WHT_PRESETS } from "./money";
+import { computeDocument, lineAmount, round2, WHT_PRESETS } from "./money";
 
 const line = (qty: number, unit_price: number) => ({ qty, unit_price });
 
@@ -11,10 +11,19 @@ describe("money", () => {
   });
 
   it("computes line amounts and subtotal", () => {
-    const d = computeDocument([line(3, 33.333), line(2, 1000)], "NONE", "NONE", 0);
-    expect(d.lines.map((l) => l.amount)).toEqual([100, 2000]);
-    expect(d.subtotal).toBe(2100);
-    expect(d).toMatchObject({ dpp: 2100, ppn: 0, total: 2100, wht_amount: 0 });
+    const d = computeDocument([line(3, 33.33), line(2, 1000)], "NONE", "NONE", 0);
+    expect(d.lines.map((l) => l.amount)).toEqual([99.99, 2000]);
+    expect(d.subtotal).toBe(2099.99);
+    expect(d).toMatchObject({ dpp: 2099.99, ppn: 0, total: 2099.99, wht_amount: 0 });
+  });
+
+  it("lineAmount is exact in integers, half-up to sen", () => {
+    expect(lineAmount(0.5, 2.01)).toBe(1.01); // 1.005 exactly, rounds up
+    expect(lineAmount(3, 0.1)).toBe(0.3);
+    expect(lineAmount(0.0001, 0.01)).toBe(0); // 1e-6 rupiah
+    expect(lineAmount(1.5, 0.01)).toBe(0.02); // 0.015 -> 0.02
+    expect(lineAmount(1e6, 9_999_999.99)).toBe(9_999_999_990_000);
+    expect(lineAmount(1234.5678, 8765.43)).toBe(10_821_517.63); // 10821517.6267... -> .63
   });
 
   it("NONE: no PPN", () => {
