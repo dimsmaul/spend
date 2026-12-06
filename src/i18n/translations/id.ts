@@ -18,6 +18,7 @@ import { id as recurring } from "@/features/recurring/i18n/i18n";
 import { id as goals } from "@/features/goals/i18n/i18n";
 import { id as debts } from "@/features/debts/i18n/i18n";
 import { id as tenant } from "@/features/tenant/i18n/i18n";
+import { id as finance } from "@/features/finance/i18n/i18n";
 
 export const id: TranslationDictionary = {
   nav: {
@@ -165,4 +166,5 @@ export const id: TranslationDictionary = {
   ...goals,
   ...debts,
   ...tenant,
+  ...finance,
 };

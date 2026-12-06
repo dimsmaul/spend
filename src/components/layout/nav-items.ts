@@ -1,11 +1,16 @@
 import {
   BarChart3,
   Bot,
+  BookOpen,
   Building2,
   CalendarDays,
+  FileBarChart,
   Handshake,
   Inbox,
+  Landmark,
   LayoutDashboard,
+  NotebookText,
+  Percent,
   PiggyBank,
   Receipt,
   Repeat,
@@ -60,6 +65,12 @@ export interface CompanyNavItem extends NavItem {
 /** The "Company" group, shown only with the tenant service on and a company active. */
 export const COMPANY_NAV_ITEMS: CompanyNavItem[] = [
   { path: "/tenant/settings", label: "tenant.navSettings", icon: Building2 },
+  // finance (append contacts, invoices and bills here; their pages go in features/finance)
+  { path: "/finance", label: "finance.nav.overview", icon: Landmark, permission: "finance.accounts.read", needsFinance: true },
+  { path: "/finance/accounts", label: "finance.nav.accounts", icon: BookOpen, permission: "finance.accounts.read", needsFinance: true },
+  { path: "/finance/journals", label: "finance.nav.journals", icon: NotebookText, permission: "finance.journals.read", needsFinance: true },
+  { path: "/finance/reports", label: "finance.nav.reports", icon: FileBarChart, permission: "finance.reports.read", needsFinance: true },
+  { path: "/finance/tax", label: "finance.nav.tax", icon: Percent, permission: "finance.tax.read", needsFinance: true },
 ];
 
 /** A page is also current on its detail routes, such as /budget/123. */
@@ -72,10 +83,12 @@ export function pageLabel(pathname: string): string | null {
     { path: "/members", label: "nav.members", icon: Wallet },
     { path: "/profile", label: "nav.profile", icon: Wallet },
     { path: "/settings", label: "nav.settings", icon: Wallet },
+    // reachable from the finance overview, not from the sidebar
+    { path: "/finance/fiscal-years", label: "finance.nav.fiscalYears", icon: Wallet },
   ];
-  return (
-    [...NAV_GROUPS.flatMap((group) => group.items), ...COMPANY_NAV_ITEMS, ...extra].find((item) =>
-      isActivePath(pathname, item.path),
-    )?.label ?? null
+  // the longest matching path wins: /finance/accounts is not "Finance overview"
+  const matches = [...NAV_GROUPS.flatMap((group) => group.items), ...COMPANY_NAV_ITEMS, ...extra].filter((item) =>
+    isActivePath(pathname, item.path),
   );
+  return matches.sort((a, b) => b.path.length - a.path.length)[0]?.label ?? null;
 }
