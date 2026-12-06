@@ -10,7 +10,7 @@ const TABLE = "/rest/v1/financial_scores";
 const COLUMNS = "period,score,summary,strengths,improvements,created_at";
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-const systemPrompt = (language: string) => `You rate one month of a person's finances. Amounts are Indonesian rupiah.
+const systemPrompt = (language: string) => `You rate one month of a person's finances. Amounts are in the currency named in the data.
 The figures are already calculated; never recalculate or invent any.
 Score from 0 to 100 with this rubric, giving partial points in proportion:
 - 40 points: savings rate. Full at 20% of income or more, none at 0% or below.

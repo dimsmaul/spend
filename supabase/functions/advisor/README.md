@@ -14,6 +14,14 @@ Keeps the AI key on the server. The app sends the question and the records the u
 Requests are routed only to providers that do not collect user data
 (`provider.data_collection: "deny"`). If no provider of the chosen model qualifies, requests fail.
 
+## Attached files
+
+The app reads attached files on the device. Documents arrive as text, last in `context`, under
+`## Attached file: <name>`. Photos arrive in `images` (only with `actions: true`): at most 3 jpeg, png or
+webp data URLs of up to 1,500,000 characters each. Errors: `too_many_images`, `image_too_large`,
+`bad_image`, and `images_unsupported` when the OpenRouter model (`OPENROUTER_MODEL`) cannot read
+pictures. Both default models can.
+
 ## Setup
 
 Set the secrets in the Supabase Dashboard (Edge Functions > Secrets). That keeps the key out of the
@@ -34,6 +42,12 @@ bun test supabase/functions/advisor
 ```
 
 The tests use a fake network; they never call OpenRouter and need no key.
+
+## Category rules (optional)
+
+With `actions: true` the app may also send `categoryRules: [{ "category": "...", "pattern": "..." }]`
+(priority order, from the `category_rules` table, see `supabase/category-rules.sql`). They are
+appended to the instructions so imported or added transactions get the user's categories.
 
 ## What this does not cover
 

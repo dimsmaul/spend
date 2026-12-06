@@ -18,8 +18,21 @@ function mapRule(r: any): RecurringRule {
     is_paused: !!r.is_paused,
     wallet_id: r.wallet_id,
     wallet_name: r.wallets?.name || null,
+    to_wallet_id: r.to_wallet_id || null,
+    admin_fee: Number(r.admin_fee) || 0,
     created_at: r.created_at,
   };
+}
+
+/**
+ * Columns only a TRANSFER rule has. Sent only for transfers so expense/income rules never depend on the
+ * recurring_rules.to_wallet_id / admin_fee columns (supabase/recurring-transfers.sql).
+ */
+function transferColumns(rule: { type?: TransactionType; wallet_id?: string; to_wallet_id?: string | null; admin_fee?: number }) {
+  if (rule.type !== "TRANSFER") return {};
+  if (!rule.to_wallet_id) throw new Error("recurring.errors.toWalletRequired");
+  if (rule.to_wallet_id === rule.wallet_id) throw new Error("recurring.errors.sameWallet");
+  return { to_wallet_id: rule.to_wallet_id, admin_fee: Math.max(0, Number(rule.admin_fee) || 0) };
 }
 
 /** category_id column value for a category name; {} when the name is not in `categories` (column stays untouched). */
@@ -47,9 +60,12 @@ export async function createRecurringRule(rule: {
   next_due_date: string;
   category: string;
   wallet_id?: string;
+  to_wallet_id?: string | null;
+  admin_fee?: number;
 }): Promise<RecurringRule> {
   if (!(rule.amount > 0)) throw new Error("recurring.errors.invalidAmount");
   if (!rule.wallet_id) throw new Error("recurring.errors.walletRequired");
+  const transfer = transferColumns(rule);
 
   const { data, error } = await supabase
     .from("recurring_rules")
@@ -62,6 +78,7 @@ export async function createRecurringRule(rule: {
       category: rule.category || "Tagihan",
       ...(await categoryLink(rule.category || "Tagihan")),
       wallet_id: rule.wallet_id || null,
+      ...transfer,
       is_paused: false,
     })
     .select(RULE_SELECT)
@@ -98,10 +115,13 @@ export async function updateRecurringRule(
     next_due_date: string;
     category: string;
     wallet_id: string;
+    to_wallet_id?: string | null;
+    admin_fee?: number;
   }
 ): Promise<RecurringRule> {
   if (!(rule.amount > 0)) throw new Error("recurring.errors.invalidAmount");
   if (!rule.wallet_id) throw new Error("recurring.errors.walletRequired");
+  const transfer = transferColumns(rule);
 
   const { data, error } = await supabase
     .from("recurring_rules")
@@ -114,6 +134,7 @@ export async function updateRecurringRule(
       category: rule.category || "Tagihan",
       ...(await categoryLink(rule.category || "Tagihan")),
       wallet_id: rule.wallet_id,
+      ...transfer,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
@@ -193,7 +214,8 @@ export async function runDueRecurringRules(today: string = todayLocal()): Promis
   const activeWalletIds = new Set((wallets || []).map((w: any) => w.id));
 
   for (const rule of rules) {
-    if (!rule.wallet_id || !activeWalletIds.has(rule.wallet_id)) {
+    const isTransfer = rule.type === "TRANSFER";
+    if (!rule.wallet_id || !activeWalletIds.has(rule.wallet_id) || (isTransfer && !activeWalletIds.has(rule.to_wallet_id))) {
       result.skipped.push({ id: rule.id, name: rule.name, reason: "walletMissing" });
       continue;
     }
@@ -227,6 +249,7 @@ export async function runDueRecurringRules(today: string = todayLocal()): Promis
           category: rule.category,
           description: rule.name,
           wallet_id: rule.wallet_id,
+          ...(isTransfer ? { to_wallet_id: rule.to_wallet_id, admin_fee: Number(rule.admin_fee) || 0 } : {}),
           date: occurrence,
           notes: `recurring:${rule.id}`,
         });

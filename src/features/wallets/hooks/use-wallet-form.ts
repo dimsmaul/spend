@@ -5,6 +5,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { INDONESIAN_INSTITUTIONS } from "@/constants/banks";
 import { useI18n } from "@/i18n/useI18n";
 import type { Wallet } from "@/types";
+import { useLatestRates } from "@/features/currency";
+import { useCurrencyStore } from "@/stores/currencyStore";
 import { useCreateWallet, useUpdateWallet } from "../query/queries";
 import { makeWalletSchema, type WalletFormValues } from "../validation/wallet-schemas";
 import {
@@ -26,6 +28,10 @@ export function useWalletForm() {
   const [isOpen, setOpen] = useState(false);
   const [editing, setEditing] = useState<Wallet | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const base = useCurrencyStore((s) => s.base);
+  const { data: rates = {} } = useLatestRates();
+  // Only currencies with a saved rate: a row in one without a rate could not be converted.
+  const currencyOptions = [base, ...Object.keys(rates).filter((c) => c !== base).sort()];
 
   const form = useForm<WalletFormValues>({
     resolver: zodResolver(schema),
@@ -48,6 +54,7 @@ export function useWalletForm() {
       name: w.name,
       accountNumber: w.accountNumber || w.account_number || "",
       balance: String(w.balance ?? 0),
+      currency: w.currency || base,
     });
     setOpen(true);
   };
@@ -83,7 +90,7 @@ export function useWalletForm() {
           name: v.name,
           type: v.type,
           balance: v.balance,
-          currency: "IDR",
+          currency: values.currency || base,
           icon: v.icon,
           account_number: v.accountNumber,
           accountNumber: v.accountNumber,
@@ -107,6 +114,8 @@ export function useWalletForm() {
     openCreate,
     openEdit,
     error,
+    base,
+    currencyOptions,
     isPending: createWalletMutation.isPending || updateWalletMutation.isPending || form.formState.isSubmitting,
   };
 }

@@ -18,6 +18,8 @@ export const makeWalletSchema = (t: T) =>
     balance: z
       .string()
       .refine((v) => v.trim() === "" || Number.isFinite(Number(v)), t("wallets.form.errors.balanceInvalid")),
+    /** Chosen when the wallet is created; empty is the base currency. */
+    currency: z.string().optional(),
   });
 
 export const makeTransferSchema = (t: T) =>
@@ -26,12 +28,14 @@ export const makeTransferSchema = (t: T) =>
       from: z.string(),
       to: z.string(),
       amount: z.string(),
+      /** Only used between wallets of different currencies. */
+      toAmount: z.string(),
       fee: z.string(),
     })
     .superRefine((v, ctx) => {
       if (v.from && v.from === v.to) {
         ctx.addIssue({ code: "custom", path: ["amount"], message: t("wallets.errors.sameWallet") });
-      } else if (!parseInt(v.amount, 10) || !v.from || !v.to) {
+      } else if (!(Number(v.amount) > 0) || !v.from || !v.to) {
         ctx.addIssue({ code: "custom", path: ["amount"], message: t("wallets.errors.invalidAmount") });
       }
     });

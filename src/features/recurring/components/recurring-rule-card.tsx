@@ -8,6 +8,10 @@ import type { RecurringRule } from "../types";
 
 interface RecurringRuleCardProps {
   rule: RecurringRule;
+  /** TRANSFER rules: name of the destination wallet (the list only embeds the source) */
+  toWalletName?: string | null;
+  /** The wallet's currency; the base currency when not given. */
+  currency?: string;
   toggleDisabled: boolean;
   deleteDisabled?: boolean;
   onToggle: (rule: RecurringRule) => void;
@@ -17,6 +21,8 @@ interface RecurringRuleCardProps {
 
 export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
   rule: r,
+  toWalletName,
+  currency,
   toggleDisabled,
   deleteDisabled,
   onToggle,
@@ -50,7 +56,11 @@ export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
               )}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-              <span>{t("recurring.walletLine", { name: r.wallet_name || "-" })}</span>
+              <span>
+                {r.type === "TRANSFER"
+                  ? t("recurring.transferLine", { from: r.wallet_name || "-", to: toWalletName || "-" })
+                  : t("recurring.walletLine", { name: r.wallet_name || "-" })}
+              </span>
               <span>•</span>
               <span>{t("recurring.dueLine", { date: r.next_due_date })}</span>
             </div>
@@ -58,7 +68,7 @@ export const RecurringRuleCard: React.FC<RecurringRuleCardProps> = ({
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2">
-          <span className="text-sm font-bold mr-2">{formatCurrency(r.amount)}</span>
+          <span className="text-sm font-bold mr-2">{formatCurrency(r.amount, currency)}</span>
           <Button
             type="button"
             size="icon"

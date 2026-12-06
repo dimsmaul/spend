@@ -68,5 +68,7 @@ describe("smart scan through the server", () => {
     expect(redactLongDigits("4111-1111-1111-1111 / 1234567890 / 27.500 / 2026-11-02 / 08123456789")).toBe(
       "[…] / […] / 27.500 / 2026-11-02 / […]",
     );
+    // a date and time is not an account number, but a number right after a date still is
+    expect(redactLongDigits("2026-11-02 10:30:00 | 02-11-2026 0123456789")).toBe("2026-11-02 10:30:00 | 02-11-2026 […]");
   });
 });

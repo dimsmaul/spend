@@ -72,7 +72,7 @@ interface Line {
 }
 
 /** Items grouped into printed lines, top to bottom, each line left to right. */
-function linesOf(items: PdfTextItem[]): Line[] {
+export function linesOf(items: PdfTextItem[]): Line[] {
   const sorted = items
     .filter((item) => item.str.trim())
     .sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);

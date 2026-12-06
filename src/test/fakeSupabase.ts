@@ -48,6 +48,7 @@ export function seedTables(): Tables {
     ],
     budgets: [],
     categories: [],
+    category_rules: [],
     budget_categories: [],
     app_settings: [],
     debt_payments: [],

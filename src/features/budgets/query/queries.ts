@@ -36,6 +36,7 @@ export function useDeleteCategory() {
     mutationFn: budgetsApi.deleteCategoryAndRecalc,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["category-rules"] }); // its rules are deleted with it
       queryClient.invalidateQueries({ queryKey: ["budgets"] });
       queryClient.invalidateQueries({ queryKey: ["budget"] });
     },

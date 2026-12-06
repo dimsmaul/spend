@@ -3,6 +3,7 @@ import { getCategoryColorTheme, type CalendarCell } from "../hooks/calendar-util
 import { useCalendarDateCell } from "../hooks/use-calendar-date-cell";
 import type { Transaction } from "@/types";
 import { cn } from "@/lib/utils";
+import { baseAmount } from "@/features/currency/money";
 
 export interface CalendarDateCellProps {
   cell: CalendarCell;
@@ -101,7 +102,7 @@ export const CalendarDateCell: React.FC<CalendarDateCellProps> = ({
         {visibleTransactions.map((tx) => {
           const colorTheme = getCategoryColorTheme(tx.category);
           const isIncome = tx.type === "INCOME";
-          const compactAmt = formatCompactIDR(tx.amount);
+          const compactAmt = formatCompactIDR(baseAmount(tx));
 
           return (
             <div
@@ -109,7 +110,7 @@ export const CalendarDateCell: React.FC<CalendarDateCellProps> = ({
               data-slot="event-pill"
               role="button"
               tabIndex={0}
-              aria-label={`${tx.category}: ${tx.description || tx.category}, ${formatFullIDR(tx.amount)}`}
+              aria-label={`${tx.category}: ${tx.description || tx.category}, ${formatFullIDR(baseAmount(tx))}`}
               onClick={(e) => handlePillClick(tx, e)}
               onKeyDown={(e) => handlePillKeyDown(tx, e)}
               className={cn(
@@ -118,7 +119,7 @@ export const CalendarDateCell: React.FC<CalendarDateCellProps> = ({
                   ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/30 hover:bg-emerald-500/25"
                   : cn(colorTheme.bg, colorTheme.text, colorTheme.border, "hover:opacity-90")
               )}
-              title={`${tx.description || tx.category}: ${isIncome ? "+" : ""}${formatFullIDR(tx.amount)}`}
+              title={`${tx.description || tx.category}: ${isIncome ? "+" : ""}${formatFullIDR(baseAmount(tx))}`}
             >
               <span
                 data-slot="category-dot"

@@ -6,6 +6,7 @@ import { useCutoff, useCurrentPeriod } from "@/features/cutoff/query/queries";
 import { useDebts } from "@/features/debts";
 import { useTransactions } from "@/features/transactions";
 import { useWallets } from "@/features/wallets";
+import { useInBase, useLatestRates } from "@/features/currency";
 import { useI18n } from "@/i18n";
 import { fetchScores, generateScore } from "../query/scores";
 import { releasedPeriod, unratedPeriods, scoreFacts } from "./score-facts";
@@ -27,10 +28,12 @@ export function useMonthlyScore() {
   const scores = useQuery({ queryKey: KEY, queryFn: fetchScores, retry: false });
   const transactions = useTransactions();
   const wallets = useWallets();
+  const rates = useLatestRates();
+  const inBase = useInBase();
   const debts = useDebts();
 
   // A score is kept for good, so it is only made when every figure has really arrived.
-  const ready = [cutoffQuery, transactions, wallets, debts].every((query) => query.isSuccess);
+  const ready = [cutoffQuery, transactions, wallets, debts, rates].every((query) => query.isSuccess);
   const missing =
     ready && scores.data
       ? unratedPeriods(due, cutoff, transactions.data ?? [], scores.data.map((score) => score.period))
@@ -42,9 +45,10 @@ export function useMonthlyScore() {
       for (const period of periods) {
         const facts = scoreFacts(period, cutoff, {
           transactions: transactions.data ?? [],
-          wallets: wallets.data ?? [],
+          wallets: (wallets.data ?? []).map((w) => ({ ...w, balance: inBase.balance(w) })),
           budgets: await fetchBudgets(period),
           debts: debts.data ?? [],
+          currency: inBase.base,
         });
         if (!facts) continue;
         await generateScore(period, facts, locale);

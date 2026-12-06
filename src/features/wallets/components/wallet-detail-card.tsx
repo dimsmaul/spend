@@ -35,7 +35,7 @@ export const WalletDetailCard: React.FC<WalletDetailCardProps> = ({ wallet, conn
       <CardContent className="space-y-4">
         <div className="flex justify-between items-baseline border-t pt-3">
           <span className="text-sm text-muted-foreground">{t("wallets.detail.activeBalance")}</span>
-          <span className="text-2xl font-bold">{formatCurrency(wallet.balance)}</span>
+          <span className="text-2xl font-bold">{formatCurrency(wallet.balance, wallet.currency)}</span>
         </div>
 
         {/* Connected Goals Badges */}

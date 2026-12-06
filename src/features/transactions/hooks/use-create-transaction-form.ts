@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useI18n } from "@/i18n/useI18n";
 import type { Goal, Wallet } from "@/types";
+import { useCategorySuggestion } from "@/features/categories";
 import { normalizePrice } from "../receipt";
 import { useCreateTransaction } from "../query/queries";
 import {
@@ -37,6 +38,7 @@ export function useCreateTransactionForm(wallets: Wallet[], goals: Goal[], initi
     defaultValues: emptyValues(),
   });
   const link = useTransactionGoalLink(form, wallets, goals);
+  useCategorySuggestion(form);
 
   const open = () => setOpen(true);
 

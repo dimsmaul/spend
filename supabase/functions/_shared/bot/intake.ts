@@ -1,6 +1,7 @@
 // What every platform does with a message: link a chat, or turn a photo into an inbox draft.
 import { resolveAi } from "../ai.ts";
 import type { Deps } from "../gate.ts";
+import { readRules } from "../category-rules.ts";
 import { extractReceipt, readCategories } from "../receipt-ai.ts";
 import type { Platform } from "./config.ts";
 import { BUCKET, eq, service, sha256 } from "./db.ts";
@@ -21,6 +22,27 @@ export const TEXT = {
   noTotal: "Total tidak terbaca, jadi tidak dimasukkan. Kirim foto yang lebih jelas, atau catat manual di app.",
   failed: "Struk gagal diproses. Coba kirim lagi nanti.",
 };
+
+/**
+ * The user's category rules, in priority order, as hints for the AI. They are an extra: a table that
+ * is missing or a failed read gives no rules, and the receipt is read as before.
+ */
+async function readCategoryRules(db: ReturnType<typeof service>, categories: string[]) {
+  try {
+    const response = await db.json(
+      "/rest/v1/category_rules?select=pattern,position,categories(name)&order=position.asc&limit=100",
+      "GET",
+    );
+    if (!response.ok) return [];
+    const rows = (await response.json()) as { pattern: string; categories: { name: string } | null }[];
+    return readRules(
+      rows.map((row) => ({ category: row.categories?.name, pattern: row.pattern })),
+      categories,
+    );
+  } catch {
+    return [];
+  }
+}
 
 export interface Link {
   id: string;
@@ -106,11 +128,19 @@ function readDate(value: unknown, latest: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
 }
 
-/** Whole rupiah. A string may carry thousands separators. */
-const readMoney = (value: unknown) => {
-  const amount = typeof value === "string" ? Number(value.replace(/\D/g, "")) : value;
+/**
+ * A positive amount, to the cent. A string may carry thousands separators; a last "." or ","
+ * with one or two digits is the decimal point ("12.500" is 12500, "12.50" is 12.5).
+ */
+export const readMoney = (value: unknown) => {
+  let amount = value;
+  if (typeof value === "string") {
+    const decimal = value.match(/[.,](\d{1,2})\s*$/);
+    const whole = (decimal ? value.slice(0, decimal.index) : value).replace(/\D/g, "");
+    amount = whole || decimal ? Number(`${whole || "0"}.${decimal?.[1] ?? "0"}`) : NaN;
+  }
   return typeof amount === "number" && Number.isFinite(amount) && amount > 0 && amount < 1e12
-    ? Math.round(amount)
+    ? Math.round(amount * 100) / 100
     : 0;
 };
 
@@ -162,11 +192,13 @@ export async function addReceipt(
   try {
     const rows = await db.must("/rest/v1/categories?select=name", "GET");
     const categories = readCategories((await rows.json()).map((row: { name: string }) => row.name));
+    const rules = await readCategoryRules(db, categories);
     const answer = await extractReceipt(
       deps,
       ai,
       { imageUrl: `data:${type.mime};base64,${toBase64(bytes)}` },
       categories,
+      rules,
     );
     if (answer instanceof Response) {
       await discard();
@@ -199,7 +231,7 @@ export async function addReceipt(
       status: "PENDING",
       raw_data: { bot: platform, photo: path, date_guessed: !date, items },
     });
-    const rupiah = `Rp ${String(amount).replace(/\B(?=(\d{3})+$)/g, ".")}`;
+    const rupiah = `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(amount)}`;
     return [
       "Masuk ke Inbox:",
       `${store || "Struk"}`,

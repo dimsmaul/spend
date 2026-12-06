@@ -4,10 +4,12 @@
 /**
  * How a transaction date maps to a "month" (period, YYYY-MM) for budgets.
  * FIXED_DAY: a period starts on `day` of the previous month (day 1 = plain calendar months).
+ * LAST_DAY: a period starts on the last day of the previous month (28th to 31st, whatever it has).
  * LAST_WORKDAY: a period starts on the last Monday-Friday of the previous month.
  * `starts` overrides the start date of single periods (holidays, special cases): { "2026-06": "2026-05-29" }.
  */
-export type CutoffMode = "FIXED_DAY" | "LAST_WORKDAY";
+export type CutoffMode = "FIXED_DAY" | "LAST_DAY" | "LAST_WORKDAY";
+const MODES: CutoffMode[] = ["FIXED_DAY", "LAST_DAY", "LAST_WORKDAY"];
 
 export interface CutoffConfig {
   mode: CutoffMode;
@@ -29,7 +31,7 @@ export function toCutoff(value: unknown): CutoffConfig {
   const v = value as Partial<CutoffConfig> | null | undefined;
   if (!v || typeof v !== "object") return DEFAULT_CUTOFF;
   return {
-    mode: v.mode === "LAST_WORKDAY" ? "LAST_WORKDAY" : "FIXED_DAY",
+    mode: MODES.includes(v.mode as CutoffMode) ? v.mode! : "FIXED_DAY",
     day: Number.isInteger(v.day) && v.day! >= 1 && v.day! <= 31 ? v.day! : 1,
     starts: v.starts && typeof v.starts === "object" ? v.starts : {},
   };
@@ -61,6 +63,7 @@ export function periodStart(period: string, cfg: CutoffConfig): string {
   const override = cfg.starts[period];
   if (override) return override;
   if (cfg.mode === "LAST_WORKDAY") return lastWorkday(addMonths(period, -1));
+  if (cfg.mode === "LAST_DAY") return `${addMonths(period, -1)}-${pad(daysInMonth(addMonths(period, -1)))}`;
   if (cfg.day <= 1) return `${period}-01`;
   const prev = addMonths(period, -1);
   return `${prev}-${pad(Math.min(cfg.day, daysInMonth(prev)))}`;

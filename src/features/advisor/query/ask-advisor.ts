@@ -1,4 +1,5 @@
 // Asks the real advisor (the `advisor` Edge Function), attaching only what was mentioned.
+import { fetchCategoryRulesOrEmpty } from "@/features/categories";
 import { fetchBudgets } from "@/features/budgets/query/budgets";
 import { fetchDebts } from "@/features/debts/query/debts";
 import { fetchGoals } from "@/features/goals/query/goals";
@@ -8,6 +9,7 @@ import { fetchWallets } from "@/features/wallets/query/wallets";
 import { supabase } from "@/lib/supabase";
 import type { ContextData, Period } from "../domain/context";
 import type { MentionKind } from "../domain/mentions";
+import { useCurrencyStore } from "@/stores/currencyStore";
 
 /** Reads fresh data, and only for what was mentioned. */
 export async function loadContextData(kinds: MentionKind[], period: Period): Promise<ContextData> {
@@ -21,19 +23,38 @@ export async function loadContextData(kinds: MentionKind[], period: Period): Pro
     wants("debts") ? fetchDebts() : undefined,
     wants("recurring") ? fetchRecurringRules() : undefined,
   ]);
-  return { transactions, budgets, wallets, goals, debts, recurring };
+  return { transactions, budgets, wallets, goals, debts, recurring, currency: useCurrencyStore.getState().base };
 }
 
 /** Server error codes that have their own wording. */
-const KNOWN = ["not_signed_in", "not_allowed", "not_configured", "message_too_long", "context_too_long", "no_credit", "rate_limited"];
+const KNOWN = [
+  "not_signed_in",
+  "not_allowed",
+  "not_configured",
+  "message_too_long",
+  "context_too_long",
+  "no_credit",
+  "rate_limited",
+  "too_many_images",
+  "image_too_large",
+  "bad_image",
+  "images_unsupported",
+];
 
 /** A failure is thrown as an `advisor.errors.<code>` translation key. */
 export async function askAdvisor(input: {
   message: string;
   context: string;
   history: { role: "user" | "model"; text: string }[];
+  /** Photos as JPEG data URLs. */
+  images?: string[];
 }): Promise<string> {
-  const { data, error } = await supabase.functions.invoke("advisor", { body: input });
+  // `actions` tells the server this app can show and run the advisor's changes.
+  // The user's category rules help it pick categories for the transactions it adds or imports.
+  const categoryRules = (await fetchCategoryRulesOrEmpty()).map(({ category, pattern }) => ({ category, pattern }));
+  const { data, error } = await supabase.functions.invoke("advisor", {
+    body: { ...input, actions: true, ...(categoryRules.length ? { categoryRules } : {}) },
+  });
   if (error) {
     // For an HTTP error, `context` is the response.
     const answer = await (error as { context?: Response }).context?.json?.().catch(() => null);

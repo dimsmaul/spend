@@ -6,12 +6,14 @@ import { CalculatorModal } from "@/components/calculator/CalculatorModal";
 import { useI18n } from "@/i18n";
 import { RowsSkeleton } from "@/components/list-skeleton";
 import { useTransactionsPage } from "../hooks/use-transactions-page";
-import { TransactionToolbar } from "../components/transaction-toolbar";
+import { TransactionFilterBar } from "../components/transaction-filter-bar";
 import { TransactionViewSwitch } from "../components/transaction-view-switch";
 import { TransactionList } from "../components/transaction-list";
 import { CreateTransactionDialog } from "../components/create-transaction-dialog";
 import { EditTransactionDialog } from "../components/edit-transaction-dialog";
 import { ScanReceiptDialog } from "../components/scan-receipt-dialog";
+import { ConvertTransferDialog } from "../components/convert-transfer-dialog";
+import { RecurringFormDialog } from "@/features/recurring/components/recurring-form-dialog";
 
 export const TransactionsPage: React.FC = () => {
   const { t } = useI18n();
@@ -41,15 +43,22 @@ export const TransactionsPage: React.FC = () => {
         </div>
       </div>
 
-      <TransactionToolbar
-        viewMode={page.viewMode}
-        filter={page.filter}
-        onFilterChange={page.setFilter}
+      <TransactionFilterBar
+        filters={page.txFilters.filters}
+        onChange={page.txFilters.setFilters}
+        onClear={page.txFilters.clearFilters}
+        activeCount={page.txFilters.activeFilters}
+        wallets={page.wallets}
+        categoryOptions={page.categoryOptions}
+        showRange={page.viewMode === "list"}
       />
 
       {/* Main View: Calendar or Transaction List */}
       {page.viewMode === "calendar" ? (
-        <FinancialCalendar transactions={page.transactions} />
+        <>
+          <div className="text-xs font-medium text-muted-foreground">{t("transactions.calendarTitle")}</div>
+          <FinancialCalendar transactions={page.filteredTransactions} />
+        </>
       ) : (
         <>
           <TransactionList
@@ -58,6 +67,9 @@ export const TransactionsPage: React.FC = () => {
             onEdit={editForm.open}
             onDelete={page.deleteTransaction}
             isDeleting={page.isDeleting}
+            wallets={page.wallets}
+            onMakeRecurring={page.makeRecurring}
+            onConvertToTransfer={page.convertToTransfer}
           />
           {page.infinite.hasMore && (
             <div ref={page.infinite.sentinelRef}>
@@ -74,7 +86,12 @@ export const TransactionsPage: React.FC = () => {
         wallets={page.wallets}
         onDelete={() => editForm.editingTx && page.deleteTransaction(editForm.editingTx.id)}
         isDeleting={!!editForm.editingTx && page.isDeleting(editForm.editingTx.id)}
+        onMakeRecurring={page.makeRecurring}
+        onConvertToTransfer={page.convertToTransfer}
+        onRevertTransfer={page.revertTransfer}
       />
+      <ConvertTransferDialog state={page.convert} />
+      <RecurringFormDialog state={page.recurringForm} />
 
       {/* Quick Calculator Modal */}
       <CalculatorModal

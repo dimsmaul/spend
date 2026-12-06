@@ -7,6 +7,7 @@ import { useAdvisorChat } from "../hooks/use-advisor-chat";
 import { ChatMessage } from "../components/chat-message";
 import { ChatComposer } from "../components/chat-composer";
 import { ChatHistory } from "../components/chat-history";
+import { ProposalCard } from "../components/proposal-card";
 
 /** One icon per quick prompt, in their order. */
 const PROMPT_ICONS = [PieChart, CalendarClock, TrendingUp];
@@ -15,13 +16,13 @@ export const AdvisorPage: React.FC = () => {
   const { t } = useI18n();
   const chat = useAdvisorChat();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const isEmpty = chat.messages.length === 0 && !chat.pending;
+  const isEmpty = chat.messages.length === 0 && !chat.pending && !chat.offer;
 
   // keep the newest message in view
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [chat.messages.length, chat.isTyping]);
+  }, [chat.messages.length, chat.isTyping, chat.offer]);
 
   return (
     // fills what is left under the header: page padding, plus the inset margin from md up
@@ -62,14 +63,16 @@ export const AdvisorPage: React.FC = () => {
         ) : (
           <div className="flex flex-col gap-6 py-2">
             {chat.messages.map((m) => (
-              <ChatMessage key={m.id} message={m} locale={chat.locale} />
+              <ChatMessage key={m.id} message={m} locale={chat.locale} image={chat.pictures[m.id]} />
             ))}
             {chat.pending && (
               <ChatMessage
                 message={{ id: "pending", role: "user", text: chat.pending, created_at: new Date().toISOString() }}
                 locale={chat.locale}
+                image={chat.pendingImage}
               />
             )}
+            <ProposalCard chat={chat} />
             {chat.isTyping && (
               <div role="status" className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span aria-hidden className="flex gap-1">

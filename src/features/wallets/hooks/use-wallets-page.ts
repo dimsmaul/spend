@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useGoals } from "@/features/goals";
+import { useInBase } from "@/features/currency";
 import { useI18n } from "@/i18n/useI18n";
 import { useWallets, useDeleteWallet } from "../query/queries";
 import { getConnectedGoalsForWallet } from "../query/wallets";
 import { errorText } from "./wallet-utils";
 import { useConfirm } from "@/components/confirm-provider";
 import { usePagination } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 
 export function useWalletsPage() {
   const { t } = useI18n();
@@ -18,13 +20,18 @@ export function useWalletsPage() {
   const run = useSingleFlight();
   const confirm = useConfirm();
 
-  const totalBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
+  const inBase = useInBase();
+  const totalBalance = wallets.reduce((sum, w) => sum + inBase.balance(w), 0);
   const bankCount = wallets.filter((w) => w.type === "BANK").length;
   const ewalletCount = wallets.filter((w) => w.type === "E_WALLET").length;
 
-  const cards = wallets.map((w) => ({ wallet: w, connectedGoals: getConnectedGoalsForWallet(w.id, goals, wallets) }));
+  const filters = useUrlFilters({ q: "", type: "ALL" });
+  const { q, type } = filters.values;
+  const cards = wallets
+    .filter((w) => (type === "ALL" || w.type === type) && matchesQuery(q, w.name, w.account_number ?? w.accountNumber))
+    .map((w) => ({ wallet: w, connectedGoals: getConnectedGoalsForWallet(w.id, goals, wallets) }));
 
-  const pagination = usePagination(cards);
+  const pagination = usePagination(cards, undefined, filters.key);
 
   const remove = (id: string) =>
     run(async () => {
@@ -39,5 +46,5 @@ export function useWalletsPage() {
 
   const deletingId = deleteWalletMutation.isPending ? deleteWalletMutation.variables : null;
 
-  return { wallets, goals, cards, pagination, isLoading, walletsError, pageError, totalBalance, bankCount, ewalletCount, remove, deletingId };
+  return { wallets, goals, cards, filters, pagination, isLoading, walletsError, pageError, totalBalance, bankCount, ewalletCount, remove, deletingId };
 }

@@ -2,6 +2,7 @@
 import { addMonths, periodEnd, periodOf, periodStart } from "@/features/cutoff/query/cutoff-math";
 import type { CutoffConfig } from "@/features/cutoff/types";
 import type { Transaction } from "@/types";
+import { baseAmount } from "@/features/currency/money";
 
 /** The `count` budget months ending with `current`, oldest first. */
 export const lastPeriods = (current: string, count: number) =>
@@ -19,8 +20,8 @@ export function monthlyFlow(transactions: Transaction[], periods: string[], cuto
   for (const tx of transactions) {
     const row = rows.get(periodOf(tx.date.slice(0, 10), cutoff));
     if (!row || tx.type === "TRANSFER") continue;
-    if (tx.type === "INCOME") row.income += tx.amount;
-    else row.expense += tx.amount;
+    if (tx.type === "INCOME") row.income += baseAmount(tx);
+    else row.expense += baseAmount(tx);
     row.net = row.income - row.expense;
   }
   return [...rows.values()];
@@ -35,7 +36,7 @@ export interface Slice {
 export function expensesBy(transactions: Transaction[], key: (tx: Transaction) => string): Slice[] {
   const totals = new Map<string, number>();
   for (const tx of transactions) {
-    if (tx.type === "EXPENSE") totals.set(key(tx), (totals.get(key(tx)) ?? 0) + tx.amount);
+    if (tx.type === "EXPENSE") totals.set(key(tx), (totals.get(key(tx)) ?? 0) + baseAmount(tx));
   }
   return [...totals].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
 }
@@ -63,7 +64,7 @@ export function categoryTrend(transactions: Transaction[], periods: string[], cu
       if (tx.type !== "EXPENSE" || periodOf(tx.date.slice(0, 10), cutoff) !== period) continue;
       const index = names.indexOf(tx.category);
       const column = index === -1 ? "other" : `c${index}`;
-      row[column] = (row[column] as number) + tx.amount;
+      row[column] = (row[column] as number) + baseAmount(tx);
     }
     return row;
   });
@@ -81,7 +82,7 @@ function runningExpense(transactions: Transaction[], period: string, cutoff: Cut
   for (const tx of transactions) {
     if (tx.type === "EXPENSE") {
       const date = tx.date.slice(0, 10);
-      byDate.set(date, (byDate.get(date) ?? 0) + tx.amount);
+      byDate.set(date, (byDate.get(date) ?? 0) + baseAmount(tx));
     }
   }
   const totals: number[] = [];

@@ -5,6 +5,7 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useDebts, usePayDebt, useDeleteDebt } from "../query/queries";
 import { useConfirm } from "@/components/confirm-provider";
 import { usePagination, DEFAULT_PAGE_SIZE } from "@/hooks/use-pagination";
+import { matchesQuery, useUrlFilters } from "@/hooks/use-url-filters";
 import type { Debt, DebtTab } from "../types";
 import { remainingOf, errorText } from "./debt-utils";
 
@@ -23,7 +24,12 @@ export function useDebtsPage() {
   const totalOwedToMe = debts.filter((d) => d.type === "RECEIVABLE").reduce((acc, d) => acc + remainingOf(d), 0);
   const totalOwedByMe = debts.filter((d) => d.type === "PAYABLE").reduce((acc, d) => acc + remainingOf(d), 0);
 
+  const filters = useUrlFilters({ q: "", wallet: [] as string[] });
+  const { q, wallet } = filters.values;
+
   const filteredDebts = debts.filter((d) => {
+    if (!matchesQuery(q, d.person_name, d.notes, d.wallet_name)) return false;
+    if (wallet.length && !(d.wallet_id && wallet.includes(d.wallet_id))) return false;
     if (activeTab === "ALL") return true;
     if (activeTab === "PAID") return remainingOf(d) === 0;
     return d.type === activeTab && remainingOf(d) > 0;
@@ -69,7 +75,7 @@ export function useDebtsPage() {
       }
     });
 
-  const pagination = usePagination(filteredDebts, DEFAULT_PAGE_SIZE, activeTab);
+  const pagination = usePagination(filteredDebts, DEFAULT_PAGE_SIZE, `${activeTab}|${filters.key}`);
 
   return {
     wallets,
@@ -82,6 +88,8 @@ export function useDebtsPage() {
     totalOwedToMe,
     totalOwedByMe,
     filteredDebts,
+    hasDebts: debts.length > 0,
+    filters,
     settle,
     remove,
     busyIds,

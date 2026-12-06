@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/useI18n";
 import { CardGridSkeleton } from "@/components/list-skeleton";
 import { ListPagination } from "@/components/list-pagination";
+import { ChoiceFilter, EmptyList, FilterBar, SearchFilter, WalletFilter } from "@/components/filters";
 import { useGoalsPage } from "../hooks/use-goals-page";
 import { useCreateGoalForm } from "../hooks/use-create-goal-form";
 import { useDepositGoalForm } from "../hooks/use-deposit-goal-form";
@@ -43,10 +44,31 @@ export const GoalsPage: React.FC = () => {
 
       <GoalsSummary totalSaved={page.totalSaved} totalTarget={page.totalTarget} overallPct={page.overallPct} />
 
+      <FilterBar active={page.filters.active} onClear={page.filters.clear}>
+        <SearchFilter
+          value={page.filters.values.q}
+          onChange={(q) => page.filters.set({ q })}
+          placeholder={t("filters.searchName")}
+        />
+        <ChoiceFilter
+          label={t("filters.status")}
+          value={page.filters.values.status}
+          onChange={(status) => page.filters.set({ status })}
+          options={[
+            { value: "ALL", label: t("filters.allStatuses") },
+            { value: "active", label: t("filters.inProgress") },
+            { value: "done", label: t("filters.completed") },
+          ]}
+        />
+        <WalletFilter
+          wallets={page.wallets}
+          selected={page.filters.values.wallet}
+          onChange={(wallet) => page.filters.set({ wallet })}
+        />
+      </FilterBar>
+
       {!page.isLoading && page.cards.length === 0 && !page.loadError && (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {t("goals.empty")}
-        </div>
+        <EmptyList filtered={page.hasGoals} emptyText={t("goals.empty")} />
       )}
 
       {/* Goals Cards Grid */}

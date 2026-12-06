@@ -137,3 +137,44 @@ describe("bulk actions", () => {
     expect([status(a.id), status(b.id), status(c.id)]).toEqual(["DISCARDED", "APPROVED", "PENDING"]);
   });
 });
+
+describe("statement import with category rules", () => {
+  const BCA_WALLET = BCA;
+  const rows = [
+    { index: 0, date: "2026-03-01", type: "EXPENSE" as const, amount: 35500, description: "TRANSAKSI DEBIT WARUNG BAHAGIA", lines: [] },
+    { index: 1, date: "2026-03-02", type: "EXPENSE" as const, amount: 12000, description: "QR GOJEK RIDE", lines: [] },
+    { index: 2, date: "2026-03-03", type: "EXPENSE" as const, amount: 9000, description: "BIAYA ADM", lines: [] },
+    { index: 3, date: "2026-03-04", type: "INCOME" as const, amount: 500000, description: "TRSF E-BANKING CR PT CONTOH", lines: [] },
+    { index: 4, date: "2026-03-05", type: "INCOME" as const, amount: 100000, description: "TRSF E-BANKING CR GRAB REFUND", lines: [] },
+  ];
+  const statement = { accountLast4: "7890", period: "2026-03", rows };
+  const rule = (position: number, category: string, pattern: string) => {
+    if (!fakeSupabase.tables.categories.some((c) => c.name === category)) {
+      fakeSupabase.tables.categories.push({ id: `c-${category}`, name: category });
+    }
+    fakeSupabase.tables.category_rules.push({ id: `r${position}`, category_id: `c-${category}`, pattern, position });
+  };
+  const categories = async () => (await fetchInbox()).sort((a, b) => a.date.localeCompare(b.date)).map((d) => d.category);
+
+  it("uses the first matching rule, ignoring case and array order, else today's defaults", async () => {
+    rule(2, "Kuliner", "warung");
+    rule(1, "Transport", "/gojek|grab/i");
+    rule(3, "Belanja", "WARUNG|GOJEK");
+    await importStatement(statement, BCA_WALLET);
+    expect(await categories()).toEqual(["Kuliner", "Transport", "Lainnya", "Pendapatan Lain-lain", "Transport"]);
+  });
+
+  it("skips a broken rule and imports everything anyway", async () => {
+    rule(1, "Transport", "(broken");
+    rule(2, "Kuliner", "warung");
+    expect(await importStatement(statement, BCA_WALLET)).toEqual({ added: 5, skipped: 0 });
+    expect((await categories())[0]).toBe("Kuliner");
+  });
+
+  it("keeps the defaults when the rules cannot be read", async () => {
+    rule(1, "Kuliner", "warung");
+    fakeSupabase.failTable("category_rules", "rules down");
+    expect(await importStatement(statement, BCA_WALLET)).toEqual({ added: 5, skipped: 0 });
+    expect(await categories()).toEqual(["Lainnya", "Lainnya", "Lainnya", "Pendapatan Lain-lain", "Pendapatan Lain-lain"]);
+  });
+});
