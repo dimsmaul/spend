@@ -32,6 +32,8 @@ const roleOf = ({ id, name, is_system }: Role): Role => ({ id, name, is_system }
 const permissionsOf = (role: any): string[] => (role.role_permissions ?? []).map((p: any) => p.permission).sort();
 const holds = (access: Access | null, key: string): access is Access => !!access?.permissions.includes(key);
 const isOwner = (access: Access) => access.role.is_system;
+/** True when `perms` go beyond what a non-Owner caller holds themselves. */
+const exceeds = (access: Access, perms: string[]) => !isOwner(access) && perms.some((p) => !access.permissions.includes(p));
 const q = encodeURIComponent;
 
 /** Turns a refusal from the database into one of the app's codes. */
@@ -41,7 +43,7 @@ function dbFail(result: { status: number; data: any }, conflict = "conflict") {
   if (message === "email_mismatch") return fail(403, "email_mismatch");
   if (message === "not_pending") return fail(409, "not_pending");
   if (message === "not_found") return fail(404, "not_found");
-  if (result.data?.code === "23505") return fail(409, conflict);
+  if (result.data?.code === "23505" || result.data?.code === "23503") return fail(409, conflict);
   console.error(`Database ${result.status} ${result.data?.code ?? ""}`);
   return fail(502, "db_error");
 }
@@ -158,6 +160,9 @@ export function createHandler(deps: Deps) {
       if (!role) return fail(404, "not_found");
       // Only an Owner makes an Owner, or changes one.
       if ((role.is_system || target.role.is_system) && !isOwner(access)) return fail(403, "forbidden");
+      // Nobody hands out, or takes from someone, more than they hold themselves.
+      if (exceeds(access, permissionsOf(role))) return fail(403, "forbidden");
+      if (exceeds(access, permissionsOf(await getRole(db, tenantId, target.role.id)))) return fail(403, "forbidden");
       const r = await db(`memberships?tenant_id=eq.${tenantId}&user_id=eq.${userId}&select=${MEMBER_SELECT}`, {
         method: "PATCH",
         body: { role_id: role.id },
@@ -175,6 +180,7 @@ export function createHandler(deps: Deps) {
         const target = (await db(`memberships?tenant_id=eq.${tenantId}&user_id=eq.${userId}&select=${MEMBER_SELECT}`)).data?.[0];
         if (!target) return fail(404, "not_found");
         if (target.role.is_system && !isOwner(access)) return fail(403, "forbidden");
+        if (exceeds(access, permissionsOf(await getRole(db, tenantId, target.role.id)))) return fail(403, "forbidden");
       }
       const r = await db(`memberships?tenant_id=eq.${tenantId}&user_id=eq.${userId}`, { method: "DELETE" });
       return r.ok ? reply(200, { ok: true }) : dbFail(r);
@@ -190,8 +196,8 @@ export function createHandler(deps: Deps) {
       if (!EMAIL.test(email) || email.length > 254 || !UUID.test(String(body?.role_id ?? ""))) return fail(400, "invalid_input");
       const role = await getRole(db, params[0], body.role_id);
       if (!role) return fail(404, "not_found");
-      if (role.is_system && !isOwner(access)) return fail(403, "forbidden");
-      const member = await db(`memberships?tenant_id=eq.${params[0]}&email=eq.${q(email)}&select=user_id`);
+      if ((role.is_system && !isOwner(access)) || exceeds(access, permissionsOf(role))) return fail(403, "forbidden");
+      const member =await db(`memberships?tenant_id=eq.${params[0]}&email=eq.${q(email)}&select=user_id`);
       if (!member.ok) return dbFail(member);
       if (member.data.length) return fail(409, "already_member");
       const r = await db("invitations", {
@@ -236,10 +242,11 @@ export function createHandler(deps: Deps) {
       return r.ok ? reply(200, { items: r.data.map(shapeRole) }) : dbFail(r);
     })],
 
-    ["POST", new RegExp(`^/tenants/${ID}/roles$`), guarded(["tenant.roles.manage"], async ({ db, params, body }) => {
+    ["POST", new RegExp(`^/tenants/${ID}/roles$`), guarded(["tenant.roles.manage"], async ({ db, access, params, body }) => {
       const name = text(body?.name, 50);
       const permissions = permissionList(body?.permissions);
       if (!name || !permissions) return fail(400, "invalid_input");
+      if (exceeds(access, permissions)) return fail(403, "forbidden");
       const made = await db("rpc/create_role", {
         method: "POST",
         body: { p_tenant_id: params[0], p_name: name, p_permissions: permissions },
@@ -248,7 +255,7 @@ export function createHandler(deps: Deps) {
       return reply(201, shapeRole(await getRole(db, params[0], made.data)));
     })],
 
-    ["PATCH", new RegExp(`^/tenants/${ID}/roles/${ID}$`), guarded(["tenant.roles.manage"], async ({ db, params, body }) => {
+    ["PATCH", new RegExp(`^/tenants/${ID}/roles/${ID}$`), guarded(["tenant.roles.manage"], async ({ db, access, params, body }) => {
       const [tenantId, roleId] = params;
       if (!UUID.test(roleId)) return fail(400, "invalid_input");
       const name = body?.name === undefined ? null : text(body.name, 50);
@@ -258,6 +265,7 @@ export function createHandler(deps: Deps) {
       const role = await getRole(db, tenantId, roleId);
       if (!role) return fail(404, "not_found");
       if (role.is_system) return fail(403, "role_locked");
+      if (exceeds(access, permissionsOf(role)) || (permissions && exceeds(access, permissions))) return fail(403, "forbidden");
       const r = await db("rpc/update_role", {
         method: "POST",
         body: { p_role_id: roleId, p_name: name, p_permissions: permissions },
@@ -266,12 +274,13 @@ export function createHandler(deps: Deps) {
       return reply(200, shapeRole(await getRole(db, tenantId, roleId)));
     })],
 
-    ["DELETE", new RegExp(`^/tenants/${ID}/roles/${ID}$`), guarded(["tenant.roles.manage"], async ({ db, params }) => {
+    ["DELETE", new RegExp(`^/tenants/${ID}/roles/${ID}$`), guarded(["tenant.roles.manage"], async ({ db, access, params }) => {
       const [tenantId, roleId] = params;
       if (!UUID.test(roleId)) return fail(400, "invalid_input");
       const role = await getRole(db, tenantId, roleId);
       if (!role) return fail(404, "not_found");
       if (role.is_system) return fail(403, "role_locked");
+      if (exceeds(access, permissionsOf(role))) return fail(403, "forbidden");
       if (shapeRole(role).member_count > 0) return fail(409, "role_in_use");
       const r = await db(`roles?id=eq.${roleId}&tenant_id=eq.${tenantId}`, { method: "DELETE" });
       return r.ok ? reply(200, { ok: true }) : dbFail(r, "role_in_use");

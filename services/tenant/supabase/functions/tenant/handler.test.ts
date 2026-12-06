@@ -12,13 +12,16 @@ const OWNER = "11111111-1111-1111-1111-111111111111";
 const ADMIN = "22222222-2222-2222-2222-222222222222";
 const VIEWER = "33333333-3333-3333-3333-333333333333";
 const OUTSIDER = "44444444-4444-4444-4444-444444444444";
-const INV = "cccccccc-0000-0000-0000-000000000001";
+const MGR = "55555555-5555-5555-5555-555555555555";
+const R_MGR = "bbbbbbbb-0000-0000-0000-000000000005";
+const INV ="cccccccc-0000-0000-0000-000000000001";
 
 const identities: Record<string, any> = {
   owner: { id: OWNER, email: "Owner@Example.com", email_confirmed_at: "x" },
   admin: { id: ADMIN, email: "admin@example.com", email_confirmed_at: "x" },
   viewer: { id: VIEWER, email: "viewer@example.com", email_confirmed_at: "x" },
   outsider: { id: OUTSIDER, email: "new@example.com", email_confirmed_at: "x" },
+  mgr: { id: MGR, email: "mgr@example.com", email_confirmed_at: "x" },
   unconfirmed: { id: OUTSIDER, email: "new@example.com" },
 };
 
@@ -50,6 +53,7 @@ function setup() {
     { id: INV, tenant_id: T, email: "new@example.com", role_id: R_VIEWER, invited_by: OWNER, status: "PENDING", created_at: "2026-02-01" },
   ];
   const calls: { method: string; path: string; body: any }[] = [];
+  const hooks: { onRoleDelete?: () => void } = {};
 
   const roleEmbed = (r: any) => ({
     id: r.id,
@@ -120,6 +124,8 @@ function setup() {
     if (table === "roles") {
       const rows = roles.filter((r) => eq(params, r));
       if (method === "DELETE") {
+        hooks.onRoleDelete?.();
+        if (members.some((m) => rows.some((r) => r.id === m.role_id))) return refuse("fk", 409, "23503");
         for (const r of rows) roles.splice(roles.indexOf(r), 1);
         return new Response(null, { status: 204 });
       }
@@ -170,7 +176,13 @@ function setup() {
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   };
-  return { send, env, members, invitations, roles, tenants, calls };
+  return { send, env, members, invitations, roles, tenants, calls, hooks };
+}
+
+/** Adds a user who holds members.manage and roles.manage only, in the limited role R_MGR. */
+function addManager(s: ReturnType<typeof setup>) {
+  s.roles.push({ id: R_MGR, tenant_id: T, name: "Manager", is_system: false, perms: ["tenant.members.read", "tenant.members.manage", "tenant.roles.manage"] });
+  s.members.push({ tenant_id: T, user_id: MGR, email: "mgr@example.com", role_id: R_MGR, created_at: "2026-01-04" });
 }
 
 let s: ReturnType<typeof setup>;
@@ -319,6 +331,51 @@ describe("members", () => {
   });
 });
 
+describe("privilege escalation", () => {
+  beforeEach(() => addManager(s));
+  const forbidden = { error: "forbidden" };
+
+  it("refuses self-promotion and promoting others beyond the caller's own permissions", async () => {
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/members/${MGR}`, { role_id: R_ADMIN })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/members/${VIEWER}`, { role_id: R_ADMIN })).body).toEqual(forbidden);
+    // Viewer currently holds finance reads the manager lacks, so cannot be changed by them.
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/members/${VIEWER}`, { role_id: R_EMPTY })).body).toEqual(forbidden);
+    s.members.push({ tenant_id: T, user_id: OUTSIDER, email: "new@example.com", role_id: R_EMPTY, created_at: "now" });
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/members/${OUTSIDER}`, { role_id: R_MGR })).status).toBe(200);
+    expect((await s.send("admin", "PATCH", `/tenants/${T}/members/${VIEWER}`, { role_id: R_ADMIN })).status).toBe(200);
+  });
+
+  it("refuses inviting someone as a role beyond the caller", async () => {
+    expect((await s.send("mgr", "POST", `/tenants/${T}/invitations`, { email: "a2@example.com", role_id: R_ADMIN })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "POST", `/tenants/${T}/invitations`, { email: "a2@example.com", role_id: R_EMPTY })).status).toBe(201);
+    expect((await s.send("admin", "POST", `/tenants/${T}/invitations`, { email: "a3@example.com", role_id: R_ADMIN })).status).toBe(201);
+  });
+
+  it("refuses demoting or removing a member more powerful than the caller, but lets them leave", async () => {
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/members/${ADMIN}`, { role_id: R_EMPTY })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "DELETE", `/tenants/${T}/members/${ADMIN}`)).body).toEqual(forbidden);
+    expect((await s.send("admin", "PATCH", `/tenants/${T}/members/${MGR}`, { role_id: R_EMPTY })).status).toBe(200);
+    expect((await s.send("admin", "DELETE", `/tenants/${T}/members/${MGR}`)).body).toEqual({ ok: true });
+  });
+
+  it("lets a limited member leave", async () => {
+    expect((await s.send("mgr", "DELETE", `/tenants/${T}/members/${MGR}`)).body).toEqual({ ok: true });
+  });
+
+  it("refuses creating or editing roles beyond the caller", async () => {
+    expect((await s.send("mgr", "POST", `/tenants/${T}/roles`, { name: "Big", permissions: ["finance.tax.read"] })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "POST", `/tenants/${T}/roles`, { name: "Small", permissions: ["tenant.members.read"] })).status).toBe(201);
+    // editing the caller's own role to add permissions
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/roles/${R_MGR}`, { permissions: [...PERMISSIONS] })).body).toEqual(forbidden);
+    // editing / deleting a role that currently exceeds the caller
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/roles/${R_ADMIN}`, { name: "Nope" })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/roles/${R_VIEWER}`, { permissions: [] })).body).toEqual(forbidden);
+    expect((await s.send("mgr", "DELETE", `/tenants/${T}/roles/${R_VIEWER}`)).body).toEqual(forbidden);
+    expect((await s.send("mgr", "PATCH", `/tenants/${T}/roles/${R_EMPTY}`, { permissions: ["tenant.members.read"] })).status).toBe(200);
+    expect((await s.send("admin", "PATCH", `/tenants/${T}/roles/${R_MGR}`, { permissions: [...PERMISSIONS] })).status).toBe(200);
+  });
+});
+
 describe("invitations", () => {
   it("invites by email with members.manage", async () => {
     const r = await s.send("admin", "POST", `/tenants/${T}/invitations`, { email: " Fresh@Example.com ", role_id: R_VIEWER });
@@ -410,5 +467,12 @@ describe("roles", () => {
     expect((await s.send("admin", "DELETE", `/tenants/${T}/roles/${R_EMPTY}`)).body).toEqual({ ok: true });
     expect(s.roles.some((r) => r.id === R_EMPTY)).toBe(false);
     expect((await s.send("admin", "DELETE", `/tenants/${T}/roles/${R_EMPTY}`)).status).toBe(404);
+  });
+
+  it("answers role_in_use when a member joins the role between the check and the delete", async () => {
+    s.hooks.onRoleDelete = () => s.members.push({ tenant_id: T, user_id: OUTSIDER, email: "new@example.com", role_id: R_EMPTY, created_at: "now" });
+    const r = await s.send("admin", "DELETE", `/tenants/${T}/roles/${R_EMPTY}`);
+    expect(r.status).toBe(409);
+    expect(r.body).toEqual({ error: "role_in_use" });
   });
 });
