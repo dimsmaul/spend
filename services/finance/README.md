@@ -93,5 +93,44 @@ _To be filled in by the documents task (contacts, invoices, bills, payments)._
 
 ## Tax
 
-_To be filled in by the tax task (PPN recap, withholding, Coretax CSV columns and the note to check
-them against the current DJP template)._
+Code: `tax.ts` (routes, month range), `tax-csv.ts` (pure CSV builders). Everything is read-only, permission
+`finance.tax.read`. All of `year` (2000-2100) and `month` (1-12) are required where listed; errors are
+`invalid_year` / `invalid_month` / 400.
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /tax/presets` | `{ items: WHT_PRESETS }` |
+| `GET /tax/ppn?year&month` | `{ output: [{invoice_id, number, date, contact_name, npwp, dpp, ppn}], input: [{bill_id, ...}], total_output, total_input, net }` |
+| `GET /tax/withholding?year&month&type=PPH23\|PPH4_2&side=withheld_from_us\|withheld_by_us` | `{ type, side, items: [{payment_id, date, document_number, contact_name, npwp, nik, base, rate, amount}], total }` |
+| `GET /tax/export/efaktur.csv?year&month` | `text/csv`, `efaktur-YYYY-MM.csv` |
+| `GET /tax/export/bupot.csv?year&month&type` | `text/csv`, `bupot-<type>-YYYY-MM.csv` |
+
+Recap rules:
+
+- PPN: invoices (output) and bills (input) whose document `date` is in the month, status POSTED, PARTIAL or
+  PAID, `ppn_mode` not `NONE`. `net = total_output - total_input`; positive means kurang bayar. `dpp` is the
+  document's stored `dpp` (already 11/12 for DPP nilai lain).
+- Withholding: payments whose payment `date` is in the month with `wht_amount > 0`, joined to their document
+  (invoice for `withheld_from_us`, bill for `withheld_by_us`) whose `wht_type = type`. `base` is the document
+  `subtotal`, `rate` its `wht_rate` (a fraction, 0.02 = 2%), `amount` the payment's `wht_amount`. This is
+  cash-based per payment, so a partly paid document shows its base on every payment row; do not sum `base`.
+- Lists are not paginated; PostgREST's `max-rows` (1000 by default) would cap a very busy month.
+
+CSV format: UTF-8, comma separated, CRLF, RFC 4180 quoting, dates `DD/MM/YYYY`, amounts without thousand
+separators (whole rupiah as integers, otherwise 2 decimals), rates in percent (`1.75`).
+
+- e-Faktur keluaran: `Tanggal Faktur, Jenis Faktur, Kode Transaksi, Referensi, NPWP/NIK Pembeli, Nama Pembeli,
+  Alamat Pembeli, DPP, DPP Nilai Lain, Tarif PPN, PPN`. Jenis Faktur is always `Normal`; Kode Transaksi `04` for
+  `DPP_NILAI_LAIN` documents, `01` otherwise; `DPP` is the subtotal, `DPP Nilai Lain` the stored 11/12 dpp (`0`
+  otherwise); Tarif PPN is `12`; buyer id is NPWP, else NIK.
+- Bupot Unifikasi (always `withheld_by_us`): `Masa Pajak, Tahun Pajak, NPWP/NIK Penerima Penghasilan, Nama
+  Penerima Penghasilan, Kode Objek Pajak, DPP, Tarif, PPh Dipotong, Dokumen Referensi, Tanggal Dokumen`.
+  `Kode Objek Pajak` is always blank (the app does not store it); fill it in before import.
+
+**Check before real filing:** the header strings and column order are our best reading of the DJP Coretax
+import templates and were not verified against the current official files (DJP changes them). Compare with
+the current template, and adjust `EFAKTUR_HEADER` / `BUPOT_HEADER` in `tax-csv.ts`, before uploading anything.
+Real Coretax imports are also stricter (per-line item rows, 16-digit NIK/NPWP, ID TKU), which these exports do
+not model.
+
+Out of scope: PPh 21 and payroll (see `services/README.md` "Soon").
