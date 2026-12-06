@@ -27,6 +27,16 @@ export const SQL_ERRORS: Record<string, number> = {
   fiscal_year_overlap: 409,
   journal_immutable: 409,
   account_mapping_missing: 409,
+  contact_not_found: 400,
+  contact_kind_mismatch: 400,
+  document_empty: 400,
+  document_inconsistent: 400,
+  invalid_amount: 400,
+  wht_not_allowed: 400,
+  invalid_cash_account: 400,
+  not_payable: 409,
+  payment_exceeds_outstanding: 409,
+  has_payments: 409,
 };
 
 /** Postgres refusals that are not our own codes (SQLSTATE). */
