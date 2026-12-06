@@ -1,0 +1,4 @@
+project_id = "spend-tenant"
+
+[functions.tenant]
+verify_jwt = false
