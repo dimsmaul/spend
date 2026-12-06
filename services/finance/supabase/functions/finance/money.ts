@@ -38,14 +38,19 @@ export function computeDocument<L extends LineInput>(
   return { lines: out, subtotal, dpp, ppn, total, wht_amount };
 }
 
-/** Withholding presets (`GET /tax/presets`). `rate` is a fraction, like `wht_rate`. */
+/**
+ * Withholding presets (`GET /tax/presets`). `rate` is a fraction, like `wht_rate`.
+ * `tax_object_code` is the Bupot Unifikasi Kode Objek Pajak; null where one preset spans several codes or
+ * the code is not verified (see the README). Check against the current DJP list before filing.
+ */
 export const WHT_PRESETS = [
-  { key: "PPH23_JASA", wht_type: "PPH23", label: "PPh 23 jasa", rate: 0.02 },
-  { key: "PPH23_DIVIDEN_BUNGA_ROYALTI_HADIAH", wht_type: "PPH23", label: "PPh 23 dividen/bunga/royalti/hadiah", rate: 0.15 },
-  { key: "PPH4_2_SEWA", wht_type: "PPH4_2", label: "PPh 4(2) sewa tanah/bangunan", rate: 0.1 },
-  { key: "PPH4_2_KONSTRUKSI_KECIL", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana kualifikasi kecil", rate: 0.0175 },
-  { key: "PPH4_2_KONSTRUKSI_MENENGAH_BESAR", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana kualifikasi menengah/besar", rate: 0.0265 },
-  { key: "PPH4_2_KONSTRUKSI_TANPA_KUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana tanpa kualifikasi", rate: 0.04 },
-  { key: "PPH4_2_KONSULTANSI_BERKUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) konsultansi konstruksi berkualifikasi", rate: 0.035 },
-  { key: "PPH4_2_KONSULTANSI_TANPA_KUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) konsultansi konstruksi tanpa kualifikasi", rate: 0.06 },
+  { key: "PPH23_JASA", wht_type: "PPH23", label: "PPh 23 jasa", rate: 0.02, tax_object_code: "24-104-14" },
+  // dividen, bunga, royalti and hadiah each have their own code, so no single one fits
+  { key: "PPH23_DIVIDEN_BUNGA_ROYALTI_HADIAH", wht_type: "PPH23", label: "PPh 23 dividen/bunga/royalti/hadiah", rate: 0.15, tax_object_code: null },
+  { key: "PPH4_2_SEWA", wht_type: "PPH4_2", label: "PPh 4(2) sewa tanah/bangunan", rate: 0.1, tax_object_code: "28-409-01" },
+  { key: "PPH4_2_KONSTRUKSI_KECIL", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana kualifikasi kecil", rate: 0.0175, tax_object_code: null },
+  { key: "PPH4_2_KONSTRUKSI_MENENGAH_BESAR", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana kualifikasi menengah/besar", rate: 0.0265, tax_object_code: null },
+  { key: "PPH4_2_KONSTRUKSI_TANPA_KUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) jasa konstruksi pelaksana tanpa kualifikasi", rate: 0.04, tax_object_code: null },
+  { key: "PPH4_2_KONSULTANSI_BERKUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) konsultansi konstruksi berkualifikasi", rate: 0.035, tax_object_code: null },
+  { key: "PPH4_2_KONSULTANSI_TANPA_KUALIFIKASI", wht_type: "PPH4_2", label: "PPh 4(2) konsultansi konstruksi tanpa kualifikasi", rate: 0.06, tax_object_code: null },
 ] as const;

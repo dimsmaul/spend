@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createHandler } from "./handler";
 import { monthRange, period } from "./tax";
-import { amount, ddmmyyyy, percent, toCsv } from "./tax-csv";
+import { amount, cell, ddmmyyyy, percent, toCsv } from "./tax-csv";
 
 const TENANT = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const USER = "11111111-1111-1111-1111-111111111111";
@@ -102,10 +102,10 @@ describe("tax routes", () => {
   });
 
   const payments = [
-    { id: "p1", date: "2026-03-10", document_id: "d1", wht_amount: 20000 },
-    { id: "p2", date: "2026-03-11", document_id: "d2", wht_amount: 5000 },
+    { id: "p1", date: "2026-03-10", document_id: "d1", wht_amount: 20000, wht_base: 1000000 },
+    { id: "p2", date: "2026-03-11", document_id: "d2", wht_amount: 5000, wht_base: 250000 },
   ];
-  const doc = { id: "d1", number: "BILL-2026-0001", date: "2026-02-20", subtotal: 1000000, wht_rate: 0.02, contacts: { name: "CV Jasa", npwp: "09.876", nik: null } };
+  const doc = { id: "d1", number: "BILL-2026-0001", date: "2026-02-20", wht_rate: 0.02, wht_preset: "PPH23_JASA", contacts: { name: "CV Jasa", npwp: "09.876", nik: null } };
 
   it("withholding by us uses bills and payments", async () => {
     const { json, calls } = setup({ "GET payments": payments, "GET bills": [doc] });
@@ -117,6 +117,7 @@ describe("tax routes", () => {
     const pay = calls[0].url.searchParams;
     expect(pay.get("document_type")).toBe("eq.BILL");
     expect(pay.get("wht_amount")).toBe("gt.0");
+    expect(pay.get("status")).toBe("eq.ACTIVE"); // voided payments are not in the recap
     expect(calls[1].url.pathname).toBe("/rest/v1/bills");
     expect(calls[1].url.searchParams.get("wht_type")).toBe("eq.PPH23");
     expect(calls[1].url.searchParams.get("id")).toBe("in.(d1,d2)");
@@ -161,8 +162,38 @@ describe("tax routes", () => {
     expect(r.headers.get("content-disposition")).toContain('filename="bupot-pph23-2026-03.csv"');
     expect(r.text).toBe(
       "Masa Pajak,Tahun Pajak,NPWP/NIK Penerima Penghasilan,Nama Penerima Penghasilan,Kode Objek Pajak,DPP,Tarif,PPh Dipotong,Dokumen Referensi,Tanggal Dokumen\r\n" +
-      "3,2026,09.876,CV Jasa,,1000000,1.75,20000,BILL-2026-0001,20/02/2026\r\n",
+      "3,2026,09.876,CV Jasa,24-104-14,1000000,1.75,20000,BILL-2026-0001,20/02/2026\r\n",
     );
+    // no preset, or a preset without a code: blank
+    for (const wht_preset of [null, "PPH4_2_KONSTRUKSI_KECIL"]) {
+      const none = await setup({ "GET payments": [payments[0]], "GET bills": [{ ...doc, wht_preset }] }).get("/tax/export/bupot.csv?year=2026&month=3&type=PPH23");
+      expect(none.text.split("\r\n")[1]).toStartWith("3,2026,09.876,CV Jasa,,1000000,");
+    }
+  });
+
+  it("two partial payments report bases that add up to the document subtotal", async () => {
+    const parts = [
+      { id: "p1", date: "2026-03-10", document_id: "d1", wht_amount: 7000, wht_base: 350000 },
+      { id: "p2", date: "2026-03-12", document_id: "d1", wht_amount: 13000, wht_base: 650000 },
+    ];
+    const { json } = setup({ "GET payments": parts, "GET bills": [doc] });
+    const r = await json("/tax/withholding?year=2026&month=3&type=PPH23&side=withheld_by_us");
+    expect(r.body.items.map((i: any) => i.base)).toEqual([350000, 650000]);
+    expect(r.body.items.reduce((s: number, i: any) => s + i.base, 0)).toBe(1000000);
+    expect(r.body.items.every((i: any) => !("tax_object_code" in i))).toBe(true);
+  });
+
+  it("CSV cells that a spreadsheet would run as formulas get a leading quote", () => {
+    expect(cell("=1+1")).toBe("'=1+1");
+    expect(cell("+62812")).toBe("'+62812");
+    expect(cell("-5")).toBe("'-5");
+    expect(cell("@SUM(A1)")).toBe("'@SUM(A1)");
+    expect(cell("\tx")).toBe("'\tx");
+    expect(cell("\rx")).toBe(`"'\rx"`);
+    expect(cell('=HYPERLINK("u","x"),y')).toBe(`"'=HYPERLINK(""u"",""x""),y"`);
+    expect(cell("PT -Maju=")).toBe("PT -Maju=");
+    expect(cell(-5)).toBe("-5"); // numbers are numbers
+    expect(toCsv(["n"], [["=cmd"]])).toBe("n\r\n'=cmd\r\n");
   });
 
   it("bupot requires a valid type", async () => {

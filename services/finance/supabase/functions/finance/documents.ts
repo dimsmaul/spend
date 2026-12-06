@@ -1,7 +1,7 @@
 // Contacts, invoices, bills and payments (CONTRACT.md "Documents").
 // Invoices and bills are the same shape, so one config drives both route sets.
 import { DbError, type Db } from "./db.ts";
-import { computeDocument, type PpnMode, type WhtType } from "./money.ts";
+import { computeDocument, WHT_PRESETS, type PpnMode, type WhtType } from "./money.ts";
 import {
   bad, date, HttpError, isUuid, money, oneOf, optText, pageParams, reply, text, today, uuid,
   type Ctx, type Route,
@@ -16,14 +16,24 @@ const found = <T>(row: T | null | undefined): T => {
 
 const KINDS = ["CUSTOMER", "VENDOR", "BOTH"] as const;
 
+/** NPWP/NIK as digits only (dots, dashes and spaces stripped); empty is null, a wrong length is `code`. */
+function taxId(v: unknown, shape: RegExp, code: string) {
+  const raw = optText(v, 30);
+  if (raw === null) return null;
+  const digits = raw.replace(/[.\-\s]/g, "");
+  if (!digits) return null;
+  if (!shape.test(digits)) throw bad(code);
+  return digits;
+}
+
 /** Only the fields present in `body` are returned when `partial`. */
 function contactFields(body: any, partial: boolean) {
   const has = (k: string) => !partial || body[k] !== undefined;
   const out: Record<string, unknown> = {};
   if (has("kind")) out.kind = oneOf(body.kind, KINDS);
   if (has("name")) out.name = text(body.name);
-  if (has("npwp")) out.npwp = optText(body.npwp, 30);
-  if (has("nik")) out.nik = optText(body.nik, 30);
+  if (has("npwp")) out.npwp = taxId(body.npwp, /^(\d{15}|\d{16})$/, "invalid_npwp");
+  if (has("nik")) out.nik = taxId(body.nik, /^\d{16}$/, "invalid_nik");
   if (has("address")) out.address = optText(body.address, 500);
   if (has("email")) {
     const email = optText(body.email, 200);
@@ -136,6 +146,7 @@ interface DocInput {
   ppn_mode: PpnMode;
   wht_type: WhtType;
   wht_rate: number;
+  wht_preset: string | null;
   memo: string | null;
   vendor_ref?: string | null;
   lines: { description: string; qty: number; unit_price: number; account_id: string }[];
@@ -153,6 +164,10 @@ async function parseDocument(db: Db, k: Kind, body: any): Promise<DocInput> {
     // numeric(7,4): a fraction such as 0.02 or 0.0175
     if (!(wht_rate > 0 && wht_rate <= 1) || Math.abs(wht_rate * 10000 - Math.round(wht_rate * 10000)) > 1e-6) throw bad("invalid_rate");
   }
+  // a label only: wht_type and wht_rate stay authoritative
+  const wht_preset = body.wht_preset === undefined || body.wht_preset === null || wht_type === "NONE"
+    ? null
+    : oneOf(body.wht_preset, WHT_PRESETS.map((p) => p.key));
   if (!Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 200) throw bad("invalid_lines");
   const lines = body.lines.map((l: any) => {
     const qty = l?.qty;
@@ -170,7 +185,7 @@ async function parseDocument(db: Db, k: Kind, body: any): Promise<DocInput> {
   if (accounts.some((a: any) => !a.is_active)) throw bad("account_inactive");
 
   return {
-    contact_id: contact.id, date: docDate, due_date, ppn_mode: oneOf(body.ppn_mode ?? "NONE", PPN_MODES), wht_type, wht_rate,
+    contact_id: contact.id, date: docDate, due_date, ppn_mode: oneOf(body.ppn_mode ?? "NONE", PPN_MODES), wht_type, wht_rate, wht_preset,
     memo: optText(body.memo, 1000),
     ...(k.type === "BILL" ? { vendor_ref: optText(body.vendor_ref, 100) } : {}),
     lines,
@@ -183,15 +198,25 @@ function totals(input: DocInput) {
   return { lines, doc: sums };
 }
 
-const lineRows = (k: Kind, id: string, lines: ReturnType<typeof totals>["lines"]) =>
-  lines.map((l, i) => ({
-    [k.fk]: id, line_no: i + 1, description: l.description, qty: l.qty, unit_price: l.unit_price, amount: l.amount, account_id: l.account_id,
-  }));
-
 const docFields = (input: DocInput) => {
   const { lines: _lines, ...rest } = input;
   return rest;
 };
+
+/** Header and lines go to SQL in one call: a create or a replace of a DRAFT is all or nothing. */
+async function save(ctx: Ctx, k: Kind, input: DocInput, id: string | null) {
+  const { lines, doc } = totals(input);
+  const saved = await ctx.db.rpc<string>("save_document", {
+    p_kind: k.type,
+    p_tenant: ctx.tenantId,
+    p_id: id,
+    p_header: { ...docFields(input), ...doc },
+    p_lines: lines.map((l) => ({ description: l.description, qty: l.qty, unit_price: l.unit_price, amount: l.amount, account_id: l.account_id })),
+    p_user: ctx.user.user_id,
+  });
+  if (!isUuid(saved)) throw new HttpError(500, "internal_error");
+  return saved;
+}
 
 /** The document with contact, lines and payments. */
 async function load(db: Db, k: Kind, id: string) {
@@ -230,17 +255,11 @@ function documentRoutes(k: Kind): Route[] {
       method: "POST",
       pattern: k.path,
       permission: k.manage,
-      async run({ db, body, user }) {
+      async run(ctx) {
+        const { db, body } = ctx;
         const input = await parseDocument(db, k, body);
-        const { lines, doc } = totals(input);
-        const [row] = await db.insert(k.table, { ...docFields(input), ...doc, created_by: user.user_id });
-        try {
-          await db.insert(k.lineTable, lineRows(k, row.id, lines));
-        } catch (error) {
-          await db.remove(k.table, { where: { id: row.id } }); // lines cascade; do not leave an empty draft
-          throw error;
-        }
-        return reply(201, await load(db, k, row.id));
+        const saved = await save(ctx, k, input, null);
+        return reply(201, await load(db, k, saved));
       },
     },
     {
@@ -258,14 +277,8 @@ function documentRoutes(k: Kind): Route[] {
           lines: body.lines ?? current.lines.map((l: any) => ({ description: l.description, qty: l.qty, unit_price: l.unit_price, account_id: l.account_id })),
         };
         const input = await parseDocument(db, k, merged);
-        const { lines, doc } = totals(input);
-        // the status filter makes a concurrent post win cleanly
-        const updated = await db.update(k.table, { where: { id: docId, status: "DRAFT" } }, { ...docFields(input), ...doc });
-        if (!updated.length) throw new HttpError(409, "not_draft");
-        if (body.lines !== undefined) {
-          await db.remove(k.lineTable, { where: { [k.fk]: docId } });
-          await db.insert(k.lineTable, lineRows(k, docId, lines));
-        }
+        // save_document locks the row and refuses a non-DRAFT, so a concurrent post wins cleanly
+        await save(ctx, k, input, docId);
         return load(db, k, docId);
       },
     },
@@ -321,6 +334,18 @@ function documentRoutes(k: Kind): Route[] {
         });
         if (!isUuid(paymentId)) throw new HttpError(500, "internal_error");
         return reply(201, found(await ctx.db.one("payments", { where: { id: paymentId } })));
+      },
+    },
+    {
+      method: "POST",
+      pattern: `${k.path}/:id/payments/:paymentId/void`,
+      permission: PAYMENTS,
+      async run(ctx) {
+        const docId = id(ctx);
+        // the payment must belong to this document (and tenant: the db client is tenant scoped)
+        const pay = found(await ctx.db.one("payments", { where: { id: uuid(ctx.params.paymentId), document_type: k.type, document_id: docId } }));
+        await ctx.db.rpc("void_payment", { p_payment_id: pay.id, p_date: dateOrToday(ctx.body.date), p_user: ctx.user.user_id, p_tenant: ctx.tenantId });
+        return load(ctx.db, k, docId);
       },
     },
   ];

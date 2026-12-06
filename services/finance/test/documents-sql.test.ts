@@ -190,7 +190,7 @@ describe("pay_invoice", () => {
     const d = await draftDoc("invoices", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000000, revenue]] });
     await postInvoice(d.id);
     expect(await payInvoice(d.id, 1000001, 0).catch((e) => e.message)).toBe("payment_exceeds_outstanding");
-    expect(await payInvoice(d.id, 900000, 100001).catch((e) => e.message)).toBe("payment_exceeds_outstanding");
+    expect(await payInvoice(d.id, 900000, 100001).catch((e) => e.message)).toBe("wht_exceeds_document");
     expect(await payInvoice(d.id, 0, 0).catch((e) => e.message)).toBe("invalid_amount");
     expect(await payInvoice(d.id, -5, 10).catch((e) => e.message)).toBe("invalid_amount");
     expect(await payInvoice(d.id, 100, 0, otherCash).catch((e) => e.message)).toBe("account_not_found");
@@ -292,6 +292,195 @@ describe("bills (mirror image)", () => {
     await q("select void_bill($1, '2026-03-26', $2, $3)", [v.id, USER, A]);
     expect((await row("bills", v.id)).status).toBe("VOID");
     expect(await refused("select void_bill($1, '2026-03-26', $2)", [v.id, USER])).toBe("not_posted");
+  });
+});
+
+const header = (o: Record<string, unknown> = {}) => ({
+  contact_id: customer, date: "2026-03-10", due_date: "2026-03-10", ppn_mode: "NONE", subtotal: 1000, dpp: 1000, ppn: 0, total: 1000,
+  wht_type: "NONE", wht_rate: 0, wht_amount: 0, wht_preset: null, memo: "m", ...o,
+});
+const line = (account: string, amount = 1000) => ({ description: "d", qty: 1, unit_price: amount, amount, account_id: account });
+const save = (kind: string, id: string | null, h: object, lines: object[], tenant = A) =>
+  q("select save_document($1, $2, $3, $4::jsonb, $5::jsonb, $6) as id", [kind, tenant, id, JSON.stringify(h), JSON.stringify(lines), USER]);
+const lineCount = async (table: string, fk: string, id: string) => (await q(`select count(*)::int n from ${table} where ${fk} = $1`, [id]))[0].n;
+
+describe("save_document", () => {
+  it("creates a draft with its lines, then replaces header and lines in place", async () => {
+    const [{ id }] = await save("INVOICE", null, header({ wht_type: "PPH23", wht_rate: 0.02, wht_amount: 20, wht_preset: "PPH23_JASA" }), [line(revenue, 600), line(expense, 400)]);
+    let inv = await row("invoices", id);
+    expect([inv.status, inv.wht_preset, num(inv.total), inv.created_by]).toEqual(["DRAFT", "PPH23_JASA", 1000, USER]);
+    expect(await lineCount("invoice_lines", "invoice_id", id)).toBe(2);
+
+    await save("INVOICE", id, header({ memo: "changed", subtotal: 300, dpp: 300, total: 300 }), [line(revenue, 300)]);
+    inv = await row("invoices", id);
+    expect([inv.memo, num(inv.total), inv.created_by]).toEqual(["changed", 300, USER]);
+    const lines = await q("select line_no, amount::float a from invoice_lines where invoice_id = $1", [id]);
+    expect(lines).toEqual([{ line_no: 1, a: 300 }]);
+    await postInvoice(id); // the saved draft is consistent, so it posts
+  });
+
+  it("bills keep vendor_ref", async () => {
+    const [{ id }] = await save("BILL", null, header({ contact_id: vendor, vendor_ref: "F-9" }), [line(expense)]);
+    expect((await row("bills", id)).vendor_ref).toBe("F-9");
+    await postBill(id);
+  });
+
+  it("is refused for a non-draft, another tenant, wrong kind, foreign contact or account; a failed replace changes nothing", async () => {
+    const [{ id }] = await save("INVOICE", null, header(), [line(revenue)]);
+    expect(await save("INVOICE", id, header(), [line(revenue)], B).catch((e) => e.message)).toBe("not_found");
+    expect(await save("INVOICE", crypto.randomUUID(), header(), [line(revenue)]).catch((e) => e.message)).toBe("not_found");
+    expect(await save("INVOICE", null, header({ contact_id: vendor }), [line(revenue)]).catch((e) => e.message)).toBe("contact_kind_mismatch");
+    expect(await save("INVOICE", null, header({ contact_id: otherContact }), [line(revenue)]).catch((e) => e.message)).toBe("contact_not_found");
+    expect(await save("BILL", null, header(), [line(expense)]).catch((e) => e.message)).toBe("contact_kind_mismatch");
+    expect(await save("INVOICE", null, header(), [line(await code(B, "4-1000"))]).catch((e) => e.message)).toBe("account_not_found");
+    const inactive = await code(A, "4-2000");
+    await q("update accounts set is_active = false where id = $1", [inactive]);
+    expect(await save("INVOICE", id, header({ memo: "new" }), [line(revenue, 1), line(inactive, 999)]).catch((e) => e.message)).toBe("account_inactive");
+    await q("update accounts set is_active = true where id = $1", [inactive]);
+    // nothing of the failed replace is visible
+    expect((await row("invoices", id)).memo).toBe("m");
+    expect((await q("select amount::float a from invoice_lines where invoice_id = $1", [id]))).toEqual([{ a: 1000 }]);
+
+    await postInvoice(id);
+    expect(await save("INVOICE", id, header({ memo: "late" }), [line(revenue)]).catch((e) => e.message)).toBe("not_draft");
+    expect((await row("invoices", id)).memo).toBe("m");
+    expect(await lineCount("invoice_lines", "invoice_id", id)).toBe(1);
+  });
+});
+
+describe("draft guards", () => {
+  it("lines and money/contact/date fields of a posted document cannot change; status, paid and memo can", async () => {
+    for (const [table, lineTable, fk, post, contactId, acc] of [
+      ["invoices", "invoice_lines", "invoice_id", postInvoice, customer, revenue],
+      ["bills", "bill_lines", "bill_id", postBill, vendor, expense],
+    ] as const) {
+      const d = await draftDoc(table, { lines: [[1, 1000, acc]] });
+      expect(await refused(`update ${table} set memo = 'drafts may change', wht_preset = 'X' where id = $1`, [d.id])).toBeNull();
+      await post(d.id);
+      for (const set of ["total = 5", "subtotal = 5", "ppn = 1", "dpp = 1", "wht_type = 'PPH23'", "wht_rate = 0.5", "wht_amount = 1", "wht_preset = 'Y'",
+        "ppn_mode = 'FULL'", "date = '2026-03-11'", "due_date = '2026-04-11'", `contact_id = '${contactId === customer ? vendor : customer}'`]) {
+        expect(await refused(`update ${table} set ${set} where id = $1`, [d.id])).toBe("not_draft");
+      }
+      expect(await refused(`update ${lineTable} set amount = 1 where ${fk} = $1`, [d.id])).toBe("not_draft");
+      expect(await refused(`delete from ${lineTable} where ${fk} = $1`, [d.id])).toBe("not_draft");
+      expect(await refused(`insert into ${lineTable} (${fk}, tenant_id, line_no, description, qty, unit_price, amount, account_id) values ($1, $2, 9, 'x', 1, 1, 1, $3)`, [d.id, A, acc])).toBe("not_draft");
+      expect(await refused(`update ${table} set memo = 'ok' where id = $1`, [d.id])).toBeNull();
+      expect(await lineCount(lineTable, fk, d.id)).toBe(1);
+    }
+  });
+
+  it("a draft can still be deleted with its lines", async () => {
+    const d = await draftDoc("invoices", { lines: [[1, 100, revenue]] });
+    await q("delete from invoices where id = $1", [d.id]);
+    expect(await lineCount("invoice_lines", "invoice_id", d.id)).toBe(0);
+  });
+
+  it("the functions are not executable by public", async () => {
+    const rows = await q("select proacl::text acl from pg_proc where proname in ('save_document', 'post_invoice', 'pay_bill', 'void_payment')");
+    expect(rows).toHaveLength(4);
+    for (const { acl } of rows) expect(acl).not.toMatch(/[{,]=X\//); // an empty grantee is PUBLIC
+  });
+});
+
+describe("payment limits", () => {
+  it("withholding cannot exceed the document's wht_amount across payments", async () => {
+    const d = await draftDoc("invoices", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000000, revenue]] });
+    await postInvoice(d.id);
+    await payInvoice(d.id, 0, 15000);
+    expect(await payInvoice(d.id, 0, 5001).catch((e) => e.message)).toBe("wht_exceeds_document");
+    await payInvoice(d.id, 0, 5000);
+    expect(await payInvoice(d.id, 0, 1).catch((e) => e.message)).toBe("wht_exceeds_document");
+    const b = await draftDoc("bills", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000000, expense]] });
+    await postBill(b.id);
+    expect(await payBill(b.id, 0, 20001).catch((e) => e.message)).toBe("wht_exceeds_document");
+  });
+
+  it("wht_base follows the share withheld; the final payment takes the remainder so bases add up to the subtotal", async () => {
+    const d = await draftDoc("invoices", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000003, revenue]] });
+    expect(d.wht_amount).toBe(20000);
+    await postInvoice(d.id);
+    const [{ id: none }] = await payInvoice(d.id, 1000, 0);
+    const [{ id: p1 }] = await payInvoice(d.id, 0, 7000);
+    const [{ id: p2 }] = await payInvoice(d.id, 0, 13000);
+    expect(num((await row("payments", none)).wht_base)).toBe(0);
+    expect(num((await row("payments", p1)).wht_base)).toBe(350001.05);
+    expect(num((await row("payments", p2)).wht_base)).toBe(650001.95);
+    const [{ sum }] = await q("select sum(wht_base)::float sum from payments where document_id = $1", [d.id]);
+    expect(sum).toBe(1000003);
+  });
+
+  it("the cash account cannot be a mapped control account, nor inactive", async () => {
+    const d = await draftDoc("invoices", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000000, revenue]] });
+    await postInvoice(d.id);
+    for (const acc of [ar, ppnIn, pph23Prepaid]) {
+      expect(await payInvoice(d.id, 100, 0, acc).catch((e) => e.message)).toBe("invalid_cash_account");
+    }
+    const bill = await draftDoc("bills", { lines: [[1, 1000, expense]] });
+    await postBill(bill.id);
+    for (const acc of [ap, ppnOut, pph23Payable, pph42Payable]) {
+      expect(await payBill(bill.id, 100, 0, acc).catch((e) => e.message)).toBe("invalid_cash_account");
+    }
+    // a LIABILITY control account is refused as well (not an asset), and so is retained earnings
+    const [{ retained_earnings_account_id: re }] = await q("select retained_earnings_account_id from finance_settings where tenant_id = $1", [A]);
+    expect(await payBill(bill.id, 100, 0, re).catch((e) => e.message)).toBe("invalid_cash_account");
+    await q("update accounts set is_active = false where id = $1", [cash]);
+    expect(await payInvoice(d.id, 100, 0).catch((e) => e.message)).toBe("account_inactive");
+    await q("update accounts set is_active = true where id = $1", [cash]);
+    await payInvoice(d.id, 100, 0);
+  });
+});
+
+describe("void_payment", () => {
+  const voidPayment = (id: string, tenant: string | null = A, date = "2026-03-25") =>
+    q("select void_payment($1, $2, $3, $4)", [id, date, USER, tenant]);
+
+  it("reverses the journal, restores amounts and status, and keeps the row as VOID", async () => {
+    const d = await draftDoc("invoices", { wht_type: "PPH23", wht_rate: 0.02, lines: [[1, 1000000, revenue]] });
+    await postInvoice(d.id);
+    const [{ id: p1 }] = await payInvoice(d.id, 500000, 0);
+    const [{ id: p2 }] = await payInvoice(d.id, 480000, 20000);
+    expect((await row("invoices", d.id)).status).toBe("PAID");
+
+    await voidPayment(p2);
+    const inv = await row("invoices", d.id);
+    expect([inv.status, num(inv.paid_amount), num(inv.wht_settled)]).toEqual(["PARTIAL", 500000, 0]);
+    const pay = await row("payments", p2);
+    expect(pay.status).toBe("VOID");
+    expect(pay.voided_at).not.toBeNull();
+    expect(await journal(pay.reversal_entry_id)).toEqual({ "1-1100": [0, 480000], "1-1500": [0, 20000], "1-1300": [500000, 0] });
+    expect((await row("journal_entries", pay.journal_entry_id)).status).toBe("VOID");
+    expect(await journal(pay.journal_entry_id)).toEqual({ "1-1100": [480000, 0], "1-1500": [20000, 0], "1-1300": [0, 500000] });
+
+    expect(await voidPayment(p2).catch((e) => e.message)).toBe("payment_voided");
+    expect(await voidPayment(p1, B).catch((e) => e.message)).toBe("not_found");
+    expect(await q("select void_invoice($1, '2026-03-26', $2, $3)", [d.id, USER, A]).catch((e) => e.message)).toBe("has_payments");
+
+    // the withholding room is back, and the voided payment's base no longer counts
+    const [{ id: p3 }] = await payInvoice(d.id, 480000, 20000);
+    expect(num((await row("payments", p3)).wht_base)).toBe(1000000);
+
+    await voidPayment(p3);
+    await voidPayment(p1);
+    const back = await row("invoices", d.id);
+    expect([back.status, num(back.paid_amount), num(back.wht_settled)]).toEqual(["POSTED", 0, 0]);
+    // all payments voided: the document itself can now be voided
+    await q("select void_invoice($1, '2026-03-26', $2, $3)", [d.id, USER, A]);
+    expect((await row("invoices", d.id)).status).toBe("VOID");
+  });
+
+  it("works for bills too, and a half-paid document returns to PARTIAL", async () => {
+    const b = await draftDoc("bills", { wht_type: "PPH4_2", wht_rate: 0.1, lines: [[1, 2000000, expense]] });
+    await postBill(b.id);
+    const [{ id: p1 }] = await payBill(b.id, 1000000, 200000);
+    await payBill(b.id, 300000, 0);
+    await voidPayment(p1);
+    const bill = await row("bills", b.id);
+    expect([bill.status, num(bill.paid_amount), num(bill.wht_settled)]).toEqual(["PARTIAL", 300000, 0]);
+    expect((await row("payments", p1)).status).toBe("VOID");
+  });
+
+  it("refuses a missing payment", async () => {
+    expect(await voidPayment(crypto.randomUUID()).catch((e) => e.message)).toBe("not_found");
   });
 });
 
