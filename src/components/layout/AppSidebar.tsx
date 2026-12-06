@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/stores/authStore";
 import { useI18n } from "@/i18n/useI18n";
+import { CompanyNav, TenantSwitcher } from "@/features/tenant";
 import { isActivePath, NAV_GROUPS } from "./nav-items";
 
 /** The app's menu: the standard shadcn sidebar, a slide-in sheet on phones. */
@@ -61,6 +62,7 @@ export const AppSidebar: React.FC<{ onOpenTheme: () => void }> = ({ onOpenTheme 
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <TenantSwitcher />
       </SidebarHeader>
 
       <SidebarContent>
@@ -104,6 +106,7 @@ export const AppSidebar: React.FC<{ onOpenTheme: () => void }> = ({ onOpenTheme 
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
+        <CompanyNav onNavigate={close} />
       </SidebarContent>
 
       <SidebarFooter>

@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bot,
+  Building2,
   CalendarDays,
   Handshake,
   Inbox,
@@ -49,6 +50,18 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+export interface CompanyNavItem extends NavItem {
+  /** Hidden unless the user has this permission in the active company. */
+  permission?: string;
+  /** Hidden unless the finance service is configured. */
+  needsFinance?: boolean;
+}
+
+/** The "Company" group, shown only with the tenant service on and a company active. */
+export const COMPANY_NAV_ITEMS: CompanyNavItem[] = [
+  { path: "/tenant/settings", label: "tenant.navSettings", icon: Building2 },
+];
+
 /** A page is also current on its detail routes, such as /budget/123. */
 export const isActivePath = (pathname: string, path: string) =>
   path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
@@ -61,7 +74,7 @@ export function pageLabel(pathname: string): string | null {
     { path: "/settings", label: "nav.settings", icon: Wallet },
   ];
   return (
-    [...NAV_GROUPS.flatMap((group) => group.items), ...extra].find((item) =>
+    [...NAV_GROUPS.flatMap((group) => group.items), ...COMPANY_NAV_ITEMS, ...extra].find((item) =>
       isActivePath(pathname, item.path),
     )?.label ?? null
   );
