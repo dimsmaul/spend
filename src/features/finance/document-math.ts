@@ -11,11 +11,16 @@ export interface LineAmounts {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const sen = (n: number) => BigInt(Math.round(n * 100));
+/** Line amount, the server's integer half-up: qty (4 decimals) x price (sen), rounded to sen. */
+const lineAmount = (qty: number, unitPrice: number) => {
+  const prod = BigInt(Math.round(qty * 1e4)) * BigInt(Math.round(unitPrice * 100));
+  return Number((prod + 5000n) / 10000n) / 100;
+};
 /** floor(sen * num / den) in whole rupiah. */
 const floorRupiah = (s: bigint, num: bigint, den: bigint) => Number((s * num) / (den * 100n));
 
 export function computeDocument(lines: LineAmounts[], ppnMode: PpnMode, whtType: WhtKind, whtRate: number) {
-  const subtotalSen = lines.reduce((sum, l) => sum + sen(round2(l.qty * l.unit_price)), 0n);
+  const subtotalSen = lines.reduce((sum, l) => sum + sen(lineAmount(l.qty, l.unit_price)), 0n);
   const subtotal = Number(subtotalSen) / 100;
   const dppRupiah = ppnMode === "DPP_NILAI_LAIN" ? floorRupiah(subtotalSen, 11n, 12n) : null;
   const dpp = dppRupiah ?? subtotal;

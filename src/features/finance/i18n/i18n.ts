@@ -151,6 +151,8 @@ export const en: TranslationDictionary = {
       pickAccount: "Choose an account to see its ledger.",
       asOf: "As of",
       currentProfit: "Current year profit",
+      retainedProfit: "Retained profit (before {date})",
+      currentProfitFrom: "Current profit (from {date})",
       net: "Net profit",
     },
 
@@ -206,6 +208,7 @@ export const en: TranslationDictionary = {
       createTitle: "New contact",
       editTitle: "Edit contact",
       dialogDesc: "Customers are used on sales invoices, vendors on purchase bills.",
+      taxHint: "NPWP is 15 or 16 digits and NIK is 16 digits. Dots, dashes and spaces are removed when saving.",
       empty: "No contacts yet.",
       confirmDelete: "Delete the contact {name}?",
       confirmDeactivate: "{name} is used by an invoice or bill and cannot be deleted. Deactivate it?",
@@ -281,6 +284,10 @@ export const en: TranslationDictionary = {
       cashAccount: "Cash/bank account",
       paymentAmount: "Cash amount",
       paymentWht: "Withholding amount",
+      paymentVoid: "Void",
+      voidPayment: "Void",
+      confirmVoidPayment: "Void payment",
+      needsAccounts: "Creating, editing and recording payments needs permission to see the chart of accounts (finance.accounts.read).",
     },
 
     errors: {
@@ -325,6 +332,11 @@ export const en: TranslationDictionary = {
       not_payable: "Only posted documents that are not fully paid can take a payment.",
       payment_exceeds_outstanding: "The payment is more than what is outstanding.",
       has_payments: "A document with payments cannot be voided.",
+      wht_exceeds_document: "The withholding is more than what is left to withhold on this document.",
+      payment_voided: "This payment is already void.",
+      invalid_npwp: "NPWP must be 15 or 16 digits.",
+      invalid_nik: "NIK must be 16 digits.",
+      invalid_parent: "Choose a valid parent account.",
     },
   },
 };
@@ -477,6 +489,8 @@ export const id: TranslationDictionary = {
       pickAccount: "Pilih akun untuk melihat buku besarnya.",
       asOf: "Per tanggal",
       currentProfit: "Laba tahun berjalan",
+      retainedProfit: "Laba ditahan (sebelum {date})",
+      currentProfitFrom: "Laba berjalan (mulai {date})",
       net: "Laba bersih",
     },
 
@@ -532,6 +546,7 @@ export const id: TranslationDictionary = {
       createTitle: "Kontak baru",
       editTitle: "Ubah kontak",
       dialogDesc: "Pelanggan dipakai di faktur penjualan, pemasok di tagihan pembelian.",
+      taxHint: "NPWP terdiri dari 15 atau 16 digit dan NIK 16 digit. Titik, tanda hubung, dan spasi dihapus saat menyimpan.",
       empty: "Belum ada kontak.",
       confirmDelete: "Hapus kontak {name}?",
       confirmDeactivate: "{name} dipakai faktur atau tagihan dan tidak dapat dihapus. Nonaktifkan?",
@@ -607,6 +622,10 @@ export const id: TranslationDictionary = {
       cashAccount: "Akun kas/bank",
       paymentAmount: "Jumlah kas",
       paymentWht: "Jumlah pemotongan",
+      paymentVoid: "Batal",
+      voidPayment: "Batalkan",
+      confirmVoidPayment: "Batalkan pembayaran",
+      needsAccounts: "Membuat, mengubah, dan mencatat pembayaran memerlukan izin melihat daftar akun (finance.accounts.read).",
     },
 
     errors: {
@@ -651,6 +670,11 @@ export const id: TranslationDictionary = {
       not_payable: "Hanya dokumen yang sudah diposting dan belum lunas yang dapat dibayar.",
       payment_exceeds_outstanding: "Pembayaran melebihi sisa tagihan.",
       has_payments: "Dokumen yang sudah ada pembayarannya tidak dapat dibatalkan.",
+      wht_exceeds_document: "Pemotongan melebihi sisa pemotongan pada dokumen ini.",
+      payment_voided: "Pembayaran ini sudah dibatalkan.",
+      invalid_npwp: "NPWP harus 15 atau 16 digit.",
+      invalid_nik: "NIK harus 16 digit.",
+      invalid_parent: "Pilih akun induk yang valid.",
     },
   },
 };

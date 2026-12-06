@@ -124,7 +124,11 @@ export interface BalanceSheet {
   as_of: string;
   assets: Section<"balance">;
   liabilities: Section<"balance">;
-  equity: Section<"balance"> & { current_profit: number };
+  equity: Section<"balance"> & {
+    retained_profit: number;
+    current_profit: number;
+    current_profit_from: string;
+  };
 }
 
 export interface ProfitLoss {
@@ -216,6 +220,7 @@ export interface DocRow {
   total: number;
   wht_type: "NONE" | WhtType;
   wht_rate: number;
+  wht_preset?: string | null;
   wht_amount: number;
   paid_amount: number;
   wht_settled: number;
@@ -239,6 +244,10 @@ export interface DocPayment {
   amount: number;
   wht_amount: number;
   cash_account_id: string;
+  status: "ACTIVE" | "VOID";
+  wht_base?: number;
+  voided_at?: string | null;
+  reversal_entry_id?: string | null;
 }
 
 export interface DocDetail extends DocRow {
@@ -253,6 +262,7 @@ export interface DocInput {
   ppn_mode: DocRow["ppn_mode"];
   wht_type: DocRow["wht_type"];
   wht_rate: number;
+  wht_preset: string | null;
   memo: string | null;
   vendor_ref?: string | null;
   lines: { description: string; qty: number; unit_price: number; account_id: string }[];
@@ -278,4 +288,5 @@ export interface WhtPreset {
   wht_type: WhtType;
   label: string;
   rate: number;
+  tax_object_code?: string | null;
 }

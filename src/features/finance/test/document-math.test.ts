@@ -31,6 +31,11 @@ describe("computeDocument", () => {
     expect(computeDocument(one(1_000_000), "NONE", "NONE", 0.02).wht).toBe(0);
   });
 
+  it("rounds each line half-up in integer sen", () => {
+    expect(computeDocument(one(2.01, 0.5), "NONE", "NONE", 0).subtotal).toBe(1.01);
+    expect(computeDocument(one(0.1, 3), "NONE", "NONE", 0).subtotal).toBe(0.3);
+  });
+
   it("sums line amounts exactly in cents", () => {
     const lines = [{ qty: 1, unit_price: 0.1 }, { qty: 1, unit_price: 0.2 }];
     expect(computeDocument(lines, "NONE", "NONE", 0).subtotal).toBe(0.3);

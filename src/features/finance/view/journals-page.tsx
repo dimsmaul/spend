@@ -65,13 +65,18 @@ const Journals: React.FC = () => {
           className="w-44"
           options={[{ value: ALL, label: t("common.all") }, ...JOURNAL_SOURCES.map((s) => ({ value: s, label: t(`finance.journals.source_${s}`) }))]}
         />
-        {canManage && (
+        {canManage && can("finance.accounts.read") && (
           <Button size="sm" className="ml-auto gap-1.5" onClick={() => setForm({ journal: null })} disabled={!accounts.data}>
             <Plus className="h-4 w-4" />
             {t("finance.journals.add")}
           </Button>
         )}
       </div>
+      {canManage && !can("finance.accounts.read") && (
+        <p data-testid="needs-accounts" className="text-xs text-muted-foreground">
+          {t("finance.documents.needsAccounts")}
+        </p>
+      )}
 
       <ErrorAlert error={journals.error} />
       {journals.data && items.length === 0 && <p className="text-sm text-muted-foreground">{t("finance.journals.empty")}</p>}

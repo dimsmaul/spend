@@ -72,7 +72,7 @@ describe("reports", () => {
         as_of: "2026-12-31",
         assets: { items: [{ account: KAS, balance: 1000 }], total: 1000 },
         liabilities: { items: [], total: 0 },
-        equity: { items: [], total: 1000, current_profit: 1000 },
+        equity: { items: [], total: 1000, retained_profit: 250, current_profit: 750, current_profit_from: "2026-01-01" },
       }),
       "GET /reports/profit-loss": () => ({
         from: "", to: "", revenue: { items: [{ account: REV, amount: 1000 }], total: 1000 },
@@ -82,7 +82,9 @@ describe("reports", () => {
     renderWithProviders(<FinanceReportsPage />);
     await openTab("Balance sheet");
     expect((await screen.findByTestId("bs-assets-total")).textContent).toContain("1,000");
-    expect(screen.getByTestId("bs-equity").textContent).toContain("Current year profit");
+    const equity = screen.getByTestId("bs-equity").textContent!;
+    expect(equity).toMatch(/Retained profit \(before .*2026.*\)Rp\s?250/);
+    expect(equity).toMatch(/Current profit \(from .*2026.*\)Rp\s?750/);
     await openTab("Profit and loss");
     expect((await screen.findByTestId("pl-net")).textContent).toContain("1,000");
   });

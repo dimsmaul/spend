@@ -17,6 +17,9 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
+/** The tax number without the dots, dashes and spaces people type (the service normalises too). */
+const digits = (v: string) => v.replace(/[.\-\s]/g, "");
+
 const Form: React.FC<Omit<Props, "open">> = ({ tenantId, contact, onOpenChange }) => {
   const { t } = useI18n();
   const create = useCreateContact(tenantId);
@@ -36,8 +39,8 @@ const Form: React.FC<Omit<Props, "open">> = ({ tenantId, contact, onOpenChange }
     const body = {
       kind,
       name: name.trim(),
-      npwp: orNull(npwp),
-      nik: orNull(nik),
+      npwp: orNull(digits(npwp)),
+      nik: orNull(digits(nik)),
       address: orNull(address),
       email: orNull(email),
       is_active: active,
@@ -60,6 +63,11 @@ const Form: React.FC<Omit<Props, "open">> = ({ tenantId, contact, onOpenChange }
         <LabeledInput id="contact-npwp" label={t("finance.contacts.npwp")} value={npwp} onChange={(e) => setNpwp(e.target.value)} />
         <LabeledInput id="contact-nik" label={t("finance.contacts.nik")} value={nik} onChange={(e) => setNik(e.target.value)} />
       </div>
+      {((digits(npwp) && ![15, 16].includes(digits(npwp).length)) || (digits(nik) && digits(nik).length !== 16)) && (
+        <p data-testid="contact-tax-hint" className="text-xs text-muted-foreground">
+          {t("finance.contacts.taxHint")}
+        </p>
+      )}
       <LabeledInput id="contact-email" type="email" label={t("finance.contacts.email")} value={email} onChange={(e) => setEmail(e.target.value)} />
       <LabeledInput id="contact-address" label={t("finance.contacts.address")} value={address} onChange={(e) => setAddress(e.target.value)} />
       <Label className="flex items-center gap-2 text-sm">
