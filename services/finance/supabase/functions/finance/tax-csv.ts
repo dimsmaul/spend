@@ -3,9 +3,13 @@
 
 export type Cell = string | number | null | undefined;
 
-/** Quote when the value has a comma, quote, CR or LF. */
-const cell = (v: Cell) => {
-  const s = v === null || v === undefined ? "" : String(v);
+/**
+ * Quote when the value has a comma, quote, CR or LF. A string that a spreadsheet would read as a formula
+ * (starts with = + - @, tab or CR) gets a leading ' so it opens as text. Numbers are never prefixed.
+ */
+export const cell = (v: Cell) => {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -57,6 +61,8 @@ export interface BupotRow {
   month: number;
   recipient_id: string | null;
   name: string;
+  /** Kode Objek Pajak of the document's preset, if any. */
+  tax_object_code?: string | null;
   base: number;
   rate: number;
   amount: number;
@@ -64,9 +70,9 @@ export interface BupotRow {
   document_date: string;
 }
 
-// Kode Objek Pajak is not stored anywhere, so the column is left blank for the user to fill in.
+// Kode Objek Pajak comes from the document's wht_preset; blank when it has none or the preset has no code.
 export const bupotCsv = (rows: BupotRow[]) =>
   toCsv(BUPOT_HEADER, rows.map((r) => [
-    r.month, r.year, r.recipient_id, r.name, "", amount(r.base), percent(r.rate), amount(r.amount),
+    r.month, r.year, r.recipient_id, r.name, r.tax_object_code ?? "", amount(r.base), percent(r.rate), amount(r.amount),
     r.document_number, ddmmyyyy(r.document_date),
   ]));

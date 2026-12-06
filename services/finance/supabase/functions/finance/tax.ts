@@ -24,6 +24,8 @@ export function period(query: Record<string, string>) {
   return { year, month, ...monthRange(year, month) };
 }
 
+const PRESET_CODES = new Map<string, string | null>(WHT_PRESETS.map((p) => [p.key, p.tax_object_code]));
+
 const contactOf = (r: any) => (Array.isArray(r.contacts) ? r.contacts[0] : r.contacts) ?? {};
 const total = (rows: { ppn: number }[]) => round2(rows.reduce((s, r) => s + r.ppn, 0));
 
@@ -44,14 +46,14 @@ const ppnRow = (idKey: string, r: any) => ({
 async function withholdingFor(db: Db, p: { from: string; to: string }, type: string, side: string) {
   const invoices = side === "withheld_from_us";
   const payments = await db.select("payments", {
-    columns: "id,date,document_id,wht_amount",
-    where: { document_type: invoices ? "INVOICE" : "BILL" },
+    columns: "id,date,document_id,wht_amount,wht_base",
+    where: { document_type: invoices ? "INVOICE" : "BILL", status: "ACTIVE" },
     filter: [["date", "gte", p.from], ["date", "lt", p.to], ["wht_amount", "gt", 0]],
     order: "date.asc,created_at.asc",
   });
   if (!payments.length) return [];
   const docs = await db.select(invoices ? "invoices" : "bills", {
-    columns: "id,number,date,subtotal,wht_rate,contacts(name,npwp,nik)",
+    columns: "id,number,date,wht_rate,wht_preset,contacts(name,npwp,nik)",
     where: { wht_type: type },
     filter: [["id", "in", [...new Set<string>(payments.map((x: any) => x.document_id))]]],
   });
@@ -63,7 +65,8 @@ async function withholdingFor(db: Db, p: { from: string; to: string }, type: str
     return [{
       payment_id: x.id, date: x.date, document_number: d.number, document_date: d.date,
       contact_name: c.name ?? null, npwp: c.npwp ?? null, nik: c.nik ?? null,
-      base: Number(d.subtotal), rate: Number(d.wht_rate), amount: Number(x.wht_amount),
+      tax_object_code: PRESET_CODES.get(d.wht_preset) ?? null,
+      base: Number(x.wht_base), rate: Number(d.wht_rate), amount: Number(x.wht_amount),
     }];
   });
 }
@@ -92,7 +95,7 @@ export const routes: Route[] = [
       const p = period(query);
       const type = oneOf(query.type, WHT_TYPES);
       const side = oneOf(query.side, ["withheld_from_us", "withheld_by_us"] as const);
-      const items = (await withholdingFor(db, p, type, side)).map(({ document_date: _d, ...r }) => r);
+      const items = (await withholdingFor(db, p, type, side)).map(({ document_date: _d, tax_object_code: _c, ...r }) => r);
       return { type, side, items, total: round2(items.reduce((s, r) => s + r.amount, 0)) };
     },
   },
@@ -120,7 +123,7 @@ export const routes: Route[] = [
       const type = oneOf(query.type, WHT_TYPES);
       const rows = await withholdingFor(db, p, type, "withheld_by_us");
       const text = bupotCsv(rows.map((r) => ({
-        year: p.year, month: p.month, recipient_id: r.npwp || r.nik, name: r.contact_name ?? "",
+        year: p.year, month: p.month, recipient_id: r.npwp || r.nik, name: r.contact_name ?? "", tax_object_code: r.tax_object_code,
         base: r.base, rate: r.rate, amount: r.amount, document_number: r.document_number, document_date: r.document_date,
       })));
       return csv(text, `bupot-${type.toLowerCase()}-${p.year}-${pad(p.month)}.csv`);
