@@ -71,6 +71,8 @@ begin
   if not exists (select 1 from tenants where id = old.tenant_id) then
     return coalesce(new, old);
   end if;
+  -- Serialise membership changes per tenant so two concurrent demotions cannot both pass the check.
+  perform 1 from tenants where id = old.tenant_id for update;
   if not exists (
     select 1 from memberships m join roles r on r.id = m.role_id
     where m.tenant_id = old.tenant_id and r.is_system and m.user_id <> old.user_id
@@ -160,4 +162,16 @@ begin
     delete from role_permissions where role_id = p_role_id;
     insert into role_permissions select distinct p_role_id, p from unnest(p_permissions) p;
   end if;
+end $$;
+
+-- The SQL functions are for the service key only. anon/authenticated exist on Supabase, not everywhere.
+do $$
+declare r text;
+begin
+  revoke execute on all functions in schema public from public;
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke execute on all functions in schema public from %I', r);
+    end if;
+  end loop;
 end $$;

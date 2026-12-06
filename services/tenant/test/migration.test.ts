@@ -114,6 +114,30 @@ describe("last Owner guard", () => {
     await db.query("update memberships set role_id = $1 where user_id = $2", [await roleId("Viewer"), U1]);
     await fails("delete from memberships where user_id = $1", [U2], "last_owner");
   });
+
+  it("still lets a tenant delete cascade through the locked guard", async () => {
+    await db.query("delete from tenants where id = $1", [tenant]);
+    expect(await q("select 1 from memberships where tenant_id = $1", [tenant])).toEqual([]);
+  });
+
+  it("locks the tenant row before checking for another Owner", () => {
+    expect(sql).toContain("perform 1 from tenants where id = old.tenant_id for update;");
+  });
+});
+
+describe("function privileges", () => {
+  it("are revoked from public, anon and authenticated", async () => {
+    const fresh = new PGlite();
+    await fresh.exec("create role anon; create role authenticated;");
+    await fresh.exec(sql);
+    for (const role of ["anon", "authenticated", "public"]) {
+      const r = await fresh.query<any>(
+        "select has_function_privilege($1, 'create_role(uuid,text,text[])', 'execute') as ok",
+        [role],
+      );
+      expect(r.rows[0].ok).toBe(false);
+    }
+  });
 });
 
 describe("roles", () => {
