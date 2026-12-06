@@ -11,6 +11,7 @@ import { ReportsPage } from "@/features/reports";
 import { AdvisorPage } from "@/features/advisor";
 import { ProfilePage, SettingsPage } from "@/features/profile";
 import { MembersPage } from "@/features/members";
+import { TenantSettingsPage } from "@/features/tenant";
 import { CalendarPage } from "@/features/calendar";
 import { AuthPage, SetupPage, AuthCallbackPage, ProtectedRoute } from "@/features/auth";
 
@@ -52,6 +53,7 @@ const protectedRoutes: RouteObject[] = [
   { path: "/advisor", element: <AdvisorPage /> },
   { path: "/members", element: <MembersPage /> },
   { path: "/users", element: <MembersPage /> },
+  { path: "/tenant/settings", element: <TenantSettingsPage /> },
   { path: "/profile", element: <ProfilePage /> },
   { path: "/settings", element: <SettingsPage /> },
 ];
