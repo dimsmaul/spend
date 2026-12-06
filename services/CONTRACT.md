@@ -67,9 +67,11 @@ Roles created with every tenant:
 | Accountant | no | every `finance.*` + `tenant.members.read` |
 | Viewer | no | every `*.read` |
 
-Rules: a tenant always keeps at least one Owner (enforced in SQL). Only an Owner can make someone an
-Owner or change/remove an Owner. A role with members cannot be deleted. Unknown permission keys are
-rejected.
+Rules: a tenant always keeps at least one Owner (enforced in SQL, serialised per tenant). Only an
+Owner can make someone an Owner or change/remove an Owner. A role with members cannot be deleted.
+Unknown permission keys are rejected. **No escalation:** a non-Owner can never assign, invite with,
+create or edit a role holding a permission they do not hold themselves, and cannot change or remove
+a member whose role holds such a permission (403 `forbidden`).
 
 ## Tenant service
 
@@ -139,7 +141,8 @@ Function code is split into route modules so parts can grow independently:
 ```
 PPN_RATE = 0.12
 ppn_mode: NONE | DPP_NILAI_LAIN | FULL
-lineAmount   = round2(qty * unit_price)
+lineAmount   = qty * unit_price, rounded half-up to the sen in integer maths
+               (qty × 10⁴ and unit_price × 10² as BigInt; product + 5000 then ÷ 10000)
 subtotal     = Σ lineAmount
 dpp          = NONE → subtotal; DPP_NILAI_LAIN → floor(subtotal * 11 / 12); FULL → subtotal
 ppn          = NONE → 0; otherwise floor(dpp * PPN_RATE)
@@ -149,7 +152,9 @@ wht_amount   = wht_type NONE → 0; otherwise floor(subtotal * wht_rate)
 `floor` rounds down to a whole rupiah. DPP nilai lain 11/12 at 12% is the PMK 131/2024 rule for
 non-luxury goods/services; FULL is for luxury goods.
 
-Withholding presets (`GET /tax/presets`, user can still type any rate):
+Withholding presets (`GET /tax/presets` → `{key, wht_type, label, rate, tax_object_code}`; the
+document stores the chosen `wht_preset` key so the Bupot export can fill Kode Objek Pajak; the user
+can still type any rate):
 PPh 23 jasa 2%; PPh 23 dividen/bunga/royalti/hadiah 15%; PPh 4(2) sewa tanah/bangunan 10%;
 PPh 4(2) jasa konstruksi pelaksana kualifikasi kecil 1.75%, menengah/besar 2.65%, tanpa kualifikasi 4%;
 PPh 4(2) konsultansi konstruksi berkualifikasi 3.5%, tanpa kualifikasi 6%.
@@ -206,15 +211,25 @@ invoice_lines(id, invoice_id → invoices cascade, tenant_id, line_no, descripti
 bills(...same as invoices, number BILL-YYYY-NNNN, plus vendor_ref text)
 bill_lines(...same as invoice_lines, bill_id)
 payments(id, tenant_id, document_type INVOICE|BILL, document_id, date, amount (cash),
-         wht_amount default 0, cash_account_id → accounts, journal_entry_id, created_by, created_at)
+         wht_amount default 0, wht_base default 0, cash_account_id → accounts, journal_entry_id,
+         status ACTIVE|VOID default ACTIVE, voided_at, reversal_entry_id, created_by, created_at)
+-- invoices and bills also carry wht_preset text null (a preset key)
 ```
+- `save_document(p_kind INVOICE|BILL, p_tenant, p_id null=create, p_header jsonb, p_lines jsonb, p_user)
+  → uuid`: creates or replaces a DRAFT and its lines in one transaction. Triggers refuse any change
+  to lines, money, contact or dates of a document that is not DRAFT.
 SQL functions (all atomic, all verify the tenant of every referenced row):
 - `post_invoice(p_id, p_user)`: DRAFT → POSTED, number, journal
   Dr AR `total` / Cr each line's revenue account `amount` / Cr PPN Keluaran `ppn`.
 - `pay_invoice(p_id, p_date, p_amount, p_wht_amount, p_cash_account_id, p_user) → payment id`:
-  `p_amount + p_wht_amount ≤ total − paid_amount − wht_settled`; journal Dr cash `amount` /
+  `p_amount + p_wht_amount ≤ total − paid_amount − wht_settled` and
+  `wht_settled + p_wht_amount ≤ wht_amount` (`wht_exceeds_document`); the cash account must be an
+  active asset that is not one of the mapped control accounts (`invalid_cash_account`);
+  `wht_base = subtotal × p_wht_amount / wht_amount`; journal Dr cash `amount` /
   Dr PPh 23 or 4(2) Dibayar Dimuka `wht` / Cr AR `amount + wht`; status PARTIAL or PAID.
-- `void_invoice(p_id, p_date, p_user)`: POSTED with no payments only; reverses its journal; VOID.
+- `void_payment(p_payment_id, p_date, p_user, p_tenant)`: ACTIVE only (`payment_voided`); reverses
+  its journal, takes it off `paid_amount`/`wht_settled`, recomputes the status, marks it VOID.
+- `void_invoice(p_id, p_date, p_user)`: POSTED with no ACTIVE payments only; reverses its journal; VOID.
 - `post_bill`, `pay_bill`, `void_bill`: mirror image — Dr each line's expense/asset account, Dr PPN
   Masukan, Cr AP; payment Dr AP `amount + wht` / Cr cash `amount` / Cr Utang PPh 23 or 4(2) `wht`.
 - Missing account mapping → error `account_mapping_missing`.
@@ -236,7 +251,7 @@ Ledger (`ledger.ts`):
 | `POST /journals` `{date, memo, lines:[{account_id, debit, credit, memo?}]}` (DRAFT), `PATCH /journals/:id`, `DELETE /journals/:id` (DRAFT, MANUAL only), `POST /journals/:id/post`, `POST /journals/:id/void` `{date}` | `finance.journals.manage` |
 | `GET /reports/trial-balance?from&to` → `{ items:[{account, opening, debit, credit, closing}] }` | `finance.reports.read` |
 | `GET /reports/general-ledger?account_id&from&to` → opening balance + lines with running balance | `finance.reports.read` |
-| `GET /reports/balance-sheet?as_of` → assets, liabilities, equity (incl. current-year profit) | `finance.reports.read` |
+| `GET /reports/balance-sheet?as_of` → assets, liabilities, equity: `current_profit` from the start of the fiscal year containing `as_of` (calendar year if none, given as `current_profit_from`), earlier profit as `retained_profit` | `finance.reports.read` |
 | `GET /reports/profit-loss?from&to` → revenue, expense, net | `finance.reports.read` |
 
 Reports use POSTED and VOID entries' lines both (a VOID entry and its REVERSAL cancel out) — i.e.
@@ -251,6 +266,7 @@ Documents (`documents.ts`):
 | `GET /invoices` (`?status&contact_id&from&to&page`), `GET /invoices/:id` (lines + payments) | `finance.invoices.read` |
 | `POST /invoices` `{contact_id, date, due_date, ppn_mode, wht_type, wht_rate, memo, lines:[{description, qty, unit_price, account_id}]}`, `PATCH /invoices/:id` (DRAFT), `DELETE /invoices/:id` (DRAFT), `POST /invoices/:id/post`, `POST /invoices/:id/void` `{date}` | `finance.invoices.manage` |
 | `POST /invoices/:id/payments` `{date, amount, wht_amount, cash_account_id}` | `finance.payments.manage` |
+| `POST /invoices/:id/payments/:paymentId/void` `{date?}` → the full document | `finance.payments.manage` |
 | same set under `/bills` (body adds `vendor_ref`) | `finance.bills.read` / `.manage`, payments `finance.payments.manage` |
 
 Tax (`tax.ts`), read-only over invoices, bills and payments:
@@ -259,12 +275,17 @@ Tax (`tax.ts`), read-only over invoices, bills and payments:
 | --- | --- | --- |
 | `GET /tax/presets` | `finance.tax.read` | withholding presets above |
 | `GET /tax/ppn?year&month` | `finance.tax.read` | `{ output: [{invoice_id, number, date, contact_name, npwp, dpp, ppn}], input: [...bills], total_output, total_input, net }` (net > 0 = kurang bayar). Documents by document `date`, status POSTED/PARTIAL/PAID. |
-| `GET /tax/withholding?year&month&type=PPH23\|PPH4_2&side=withheld_from_us\|withheld_by_us` | `finance.tax.read` | rows per payment by payment `date`: `{payment_id, date, document_number, contact_name, npwp, nik, base, rate, amount}`; `withheld_from_us` = invoice payments, `withheld_by_us` = bill payments |
+| `GET /tax/withholding?year&month&type=PPH23\|PPH4_2&side=withheld_from_us\|withheld_by_us` | `finance.tax.read` | rows per ACTIVE payment by payment `date`: `{payment_id, date, document_number, contact_name, npwp, nik, base (= payment wht_base), rate, amount}`; `withheld_from_us` = invoice payments, `withheld_by_us` = bill payments |
 | `GET /tax/export/efaktur.csv?year&month` | `finance.tax.read` | `text/csv` of PPN keluaran rows for the Coretax Faktur import template |
 | `GET /tax/export/bupot.csv?year&month&type` | `finance.tax.read` | `text/csv` of `withheld_by_us` rows for the Coretax Bupot Unifikasi template |
 
 CSV columns follow the DJP Coretax Excel import templates as closely as the data allows; the README
-must list the columns and state that they must be checked against the current DJP template.
+must list the columns and state that they must be checked against the current DJP template. The
+CSVs are intermediate files (Coretax itself imports its Excel/XML template with item rows). Cells
+starting with `= + - @`, tab or CR are prefixed with `'`. Voiding a document from a filed month
+removes it from that month's recap and needs a pembetulan.
+
+Every SQL function is revoked from `public`, `anon` and `authenticated` in both projects.
 
 ## Web app (`spend/src`)
 
