@@ -107,9 +107,10 @@ export const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T =>
   return v as T;
 };
 
-/** A finite number >= 0 with at most 2 decimals (rupiah and sen). */
+/** A finite number >= 0 with at most 2 decimals (rupiah and sen), within numeric(18,2). */
 export const money = (v: unknown): number => {
-  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) {
+  // 9999999999999999.99 is not representable as a double (it rounds to 1e16), which numeric(18,2) refuses
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v >= 1e16 || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) {
     throw bad("invalid_amount");
   }
   return Math.round(v * 100) / 100;

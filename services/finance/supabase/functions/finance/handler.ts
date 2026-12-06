@@ -45,6 +45,7 @@ const PG_ERRORS: Record<string, [number, string]> = {
   "23503": [409, "in_use"],
   "23514": [400, "invalid_input"],
   "22P02": [400, "invalid_input"],
+  "22003": [400, "invalid_amount"],
   "22007": [400, "invalid_date"],
   "22008": [400, "invalid_date"],
 };

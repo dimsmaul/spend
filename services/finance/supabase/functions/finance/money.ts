@@ -16,13 +16,19 @@ const sen = (n: number) => BigInt(Math.round(n * 100));
 /** floor(sen * num / den) in whole rupiah, never negative. */
 const floorRupiah = (senAmount: bigint, num: bigint, den: bigint) => Number((senAmount * num) / (den * 100n));
 
+/** qty x unit_price in rupiah, exact in integers (qty has 4 decimals, price 2), rounded half-up to sen. */
+export function lineAmount(qty: number, unit_price: number): number {
+  const prod = BigInt(Math.round(qty * 1e4)) * BigInt(Math.round(unit_price * 100)); // units of 1e-6 rupiah
+  return Number((prod + 5000n) / 10000n) / 100;
+}
+
 export function computeDocument<L extends LineInput>(
   lines: L[],
   ppn_mode: PpnMode,
   wht_type: WhtType,
   wht_rate: number,
 ) {
-  const out = lines.map((line) => ({ ...line, amount: round2(line.qty * line.unit_price) }));
+  const out = lines.map((line) => ({ ...line, amount: lineAmount(line.qty, line.unit_price) }));
   const subtotalSen = out.reduce((sum, l) => sum + sen(l.amount), 0n);
   const subtotal = Number(subtotalSen) / 100;
 

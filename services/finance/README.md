@@ -81,8 +81,13 @@ export const routes: Route[] = [
 
 - Reports use every non-DRAFT entry (VOID entries and their REVERSAL cancel out). Balances in the
   trial balance are debit minus credit (debit positive). The balance sheet shows liabilities and
-  equity as positive numbers; `equity.current_profit` is all revenue minus expense up to `as_of`
-  (there are no year-end closing entries).
+  equity as positive numbers. There are no year-end closing entries, so profit is computed:
+  `equity.current_profit` is revenue minus expense from `equity.current_profit_from` (the start of the
+  fiscal year containing `as_of`, else Jan 1 of its year) to `as_of`; `equity.retained_profit` is the
+  profit before that date, shown next to the balance of the retained-earnings account.
+- Line amounts are `qty x unit_price` computed in integers and rounded half-up to the sen. Amounts
+  above 9999999999999999.99 are refused (`invalid_amount`). Changing an account's `type` once it has
+  journal lines is `409 account_in_use`; a parent that would make a loop is `400 invalid_parent`.
 - Journal numbers are `JV-<year of the entry date>-NNNN`, per company.
 - Manual journals only: `POST/PATCH/DELETE /journals` and `/post` and `/void` refuse entries made by
   invoices or bills (`not_manual`); those are voided through their document.
