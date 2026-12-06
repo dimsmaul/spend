@@ -33,6 +33,7 @@ const LINES = [{ id: "l1", description: "Jasa", qty: 1, unit_price: 1_000_000, a
 const DRAFT = doc("d1");
 const POSTED = doc("d2", { number: "INV-2026-0001", status: "POSTED" });
 const PARTIAL = doc("d3", { number: "INV-2026-0002", status: "PARTIAL", paid_amount: 500_000, wht_settled: 20_000 });
+const PAY1 = { id: "p1", date: "2026-03-10", amount: 500_000, wht_amount: 20_000, cash_account_id: "a1", status: "ACTIVE" };
 const full = (d: ReturnType<typeof doc>) => ({ ...d, lines: LINES, payments: [] });
 
 const api = (extra: Record<string, (b: any, q: URLSearchParams) => unknown> = {}, perms = PERMS) =>
@@ -41,12 +42,12 @@ const api = (extra: Record<string, (b: any, q: URLSearchParams) => unknown> = {}
       "GET /invoices": () => ({ items: [DRAFT, POSTED, PARTIAL], total: 45 }),
       "GET /invoices/d1": () => full(DRAFT),
       "GET /invoices/d2": () => full(POSTED),
-      "GET /invoices/d3": () => ({ ...full(PARTIAL), payments: [{ id: "p1", date: "2026-03-10", amount: 500_000, wht_amount: 20_000, cash_account_id: "a1" }] }),
+      "GET /invoices/d3": () => ({ ...full(PARTIAL), payments: [PAY1] }),
       "GET /bills": () => ({ items: [doc("b1", { contact_id: "c2", vendor_ref: "SUP-1" })], total: 1 }),
       "GET /bills/b1": () => full(doc("b1", { contact_id: "c2", vendor_ref: "SUP-1" })),
       "GET /contacts": () => ({ items: CONTACTS, total: 3 }),
       "GET /accounts": () => ({ items: ACCOUNTS, total: 3 }),
-      "GET /tax/presets": () => ({ items: [{ key: "PPH23_JASA", wht_type: "PPH23", label: "PPh 23 jasa", rate: 0.02 }] }),
+      "GET /tax/presets": () => ({ items: [{ key: "PPH23_JASA", wht_type: "PPH23", label: "PPh 23 jasa", rate: 0.02, tax_object_code: "24-104-01" }] }),
       ...extra,
     },
     perms,
@@ -104,7 +105,7 @@ describe("invoice form", () => {
     type(within(dialog).getByLabelText("Unit price 1"), "1000000");
     await pick(dialog, "Account 1", "4-1000 Pendapatan Usaha");
     await pick(dialog, "PPN", "DPP nilai lain (11/12, 12% rate)");
-    await pick(dialog, "Withholding preset", "PPh 23 jasa");
+    await pick(dialog, "Withholding preset", "PPh 23 jasa (24-104-01)");
 
     expect(digits(within(dialog).getByTestId("preview-subtotal"))).toBe("1000000");
     expect(digits(within(dialog).getByTestId("preview-dpp"))).toBe("916666");
@@ -121,9 +122,27 @@ describe("invoice form", () => {
       ppn_mode: "DPP_NILAI_LAIN",
       wht_type: "PPH23",
       wht_rate: 0.02,
+      wht_preset: "PPH23_JASA",
       memo: null,
       lines: [{ description: "Jasa konsultasi", qty: 1, unit_price: 1_000_000, account_id: "a2" }],
     });
+  });
+
+  it("sends wht_preset null after editing the rate by hand", async () => {
+    const calls = api({ "POST /invoices": (b) => json(full(doc("d9", b)), 201) });
+    renderWithProviders(<InvoicesPage />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "New invoice" }) as HTMLButtonElement).disabled).toBe(false));
+    click(screen.getByRole("button", { name: "New invoice" }));
+    const dialog = await screen.findByRole("dialog");
+    await pick(dialog, "Customer", "PT Maju");
+    type(within(dialog).getByLabelText("Description 1"), "Jasa");
+    type(within(dialog).getByLabelText("Unit price 1"), "1000");
+    await pick(dialog, "Account 1", "4-1000 Pendapatan Usaha");
+    await pick(dialog, "Withholding preset", "PPh 23 jasa (24-104-01)");
+    type(within(dialog).getByLabelText("Withholding rate (%)"), "3");
+    click(within(dialog).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /invoices")).toBe(true));
+    expect(calls.find((c) => c.key === "POST /invoices")!.body).toMatchObject({ wht_rate: 0.03, wht_preset: null });
   });
 
   it("falls back to typing the withholding rate without tax access", async () => {
@@ -198,6 +217,37 @@ describe("document actions", () => {
     expect(calls.find((c) => c.key === "POST /invoices/d2/void")!.body).toEqual({ date: "2026-04-02" });
   });
 
+  it("voids an active payment with a date and shows voided ones struck through", async () => {
+    const voided = { ...PAY1, id: "p0", status: "VOID", voided_at: "2026-03-11T00:00:00Z" };
+    const calls = api({
+      "GET /invoices/d3": () => ({ ...full(PARTIAL), payments: [voided, PAY1] }),
+      "POST /invoices/d3/payments/p1/void": () => ({ ...full(PARTIAL), payments: [voided, { ...PAY1, status: "VOID" }] }),
+    });
+    renderWithProviders(<InvoicesPage />);
+    const dialog = await open("INV-2026-0002");
+    const old = await within(dialog).findByTestId("payment-p0");
+    expect(old.className).toContain("line-through");
+    expect(within(old).getByText("Void")).toBeTruthy();
+    expect(within(old).queryByTestId("void-payment-p0")).toBeNull();
+    // a partially paid document cannot be voided as a whole
+    expect(within(dialog).queryByRole("button", { name: "Void document" })).toBeNull();
+
+    click(within(dialog).getByTestId("void-payment-p1"));
+    type(within(dialog).getByLabelText("Void date"), "2026-04-02");
+    click(within(dialog).getByRole("button", { name: "Void payment" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /invoices/d3/payments/p1/void")).toBe(true));
+    expect(calls.find((c) => c.key === "POST /invoices/d3/payments/p1/void")!.body).toEqual({ date: "2026-04-02" });
+    // refetched afterwards
+    await waitFor(() => expect(calls.filter((c) => c.key === "GET /invoices/d3").length).toBeGreaterThan(1));
+  });
+
+  it("offers the document Void when only voided payments remain", async () => {
+    api({ "GET /invoices/d2": () => ({ ...full(POSTED), payments: [{ ...PAY1, status: "VOID" }] }) });
+    renderWithProviders(<InvoicesPage />);
+    const dialog = await open("INV-2026-0001");
+    expect(await within(dialog).findByRole("button", { name: "Void" })).toBeTruthy();
+  });
+
   it("uses the bills endpoints for bills", async () => {
     const calls = api({ "POST /bills/b1/post": () => full(doc("b1")) });
     renderWithProviders(<BillsPage />);
@@ -249,6 +299,19 @@ describe("payment", () => {
     expect(save.disabled).toBe(true);
   });
 
+  it("blocks withholding above what is left to withhold", async () => {
+    api();
+    renderWithProviders(<InvoicesPage />);
+    const { form } = await openPayment("INV-2026-0001");
+    const save = within(form).getByRole("button", { name: "Record payment" }) as HTMLButtonElement;
+    type(within(form).getByLabelText("Withholding amount"), "20001");
+    type(within(form).getByLabelText("Cash amount"), "1000");
+    expect(save.disabled).toBe(true);
+    expect(form.textContent).toContain("more than what is left to withhold");
+    type(within(form).getByLabelText("Withholding amount"), "20000");
+    expect(save.disabled).toBe(false);
+  });
+
   it("shows a translated service error", async () => {
     api({ "POST /invoices/d2/payments": () => json({ error: "payment_exceeds_outstanding" }, 409) });
     renderWithProviders(<InvoicesPage />);
@@ -267,6 +330,18 @@ describe("permissions", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Jasa");
     for (const name of ["Post", "Edit", "Delete"]) expect(within(dialog).queryByRole("button", { name })).toBeNull();
+  });
+
+  it("hides create, edit and payment actions without finance.accounts.read and says why", async () => {
+    api({}, PERMS.filter((p) => p !== "finance.accounts.read"));
+    renderWithProviders(<InvoicesPage />);
+    expect(await screen.findByTestId("needs-accounts")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New invoice" })).toBeNull();
+    click(await screen.findByRole("button", { name: "Draft" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Jasa");
+    expect(within(dialog).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(dialog).getByTestId("needs-accounts")).toBeTruthy();
   });
 
   it("hides recording a payment without the payments permission", async () => {

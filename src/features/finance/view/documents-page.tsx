@@ -72,13 +72,18 @@ const Documents: React.FC<{ kind: DocKind }> = ({ kind }) => {
             options={[{ value: ALL, label: t("common.all") }, ...contacts.data.items.map((c) => ({ value: c.id, label: c.name }))]}
           />
         )}
-        {canManage && (
+        {canManage && can("finance.accounts.read") && (
           <Button size="sm" className="ml-auto gap-1.5" onClick={() => setForm({ doc: null })} disabled={!accounts.data}>
             <Plus className="h-4 w-4" />
             {t(`finance.${kind}.add`)}
           </Button>
         )}
       </div>
+      {canManage && !can("finance.accounts.read") && (
+        <p data-testid="needs-accounts" className="text-xs text-muted-foreground">
+          {t("finance.documents.needsAccounts")}
+        </p>
+      )}
 
       <ErrorAlert error={docs.error} />
       {docs.data && items.length === 0 && <p className="text-sm text-muted-foreground">{t(`finance.${kind}.empty`)}</p>}

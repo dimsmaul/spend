@@ -89,10 +89,12 @@ const Body: React.FC<{ journal: JournalDetail; onEdit: (j: JournalDetail) => voi
             <Trash2 className="h-4 w-4" />
             {t("common.delete")}
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onEdit(journal)}>
-            <Pencil className="h-4 w-4" />
-            {t("common.edit")}
-          </Button>
+          {can("finance.accounts.read") && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onEdit(journal)}>
+              <Pencil className="h-4 w-4" />
+              {t("common.edit")}
+            </Button>
+          )}
           <Button size="sm" className="gap-1.5" disabled={post.isPending} onClick={() => post.mutate(journal.id)}>
             <Send className="h-4 w-4" />
             {t("finance.journals.post")}

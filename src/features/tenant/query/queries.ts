@@ -80,7 +80,7 @@ export const useUpdateTenant = (id: string) =>
 export const useUpdateMember = (id: string) =>
   useInvalidating(
     (v: { userId: string; roleId: string }) => api.updateMember(id, v.userId, v.roleId),
-    () => [tenantKeys.members(id), tenantKeys.roles(id)],
+    () => [tenantKeys.members(id), tenantKeys.roles(id), ME],
   );
 
 export const useRemoveMember = (id: string) =>

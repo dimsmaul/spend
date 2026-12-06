@@ -21,7 +21,7 @@ const Settings: React.FC = () => {
     );
   }
 
-  const showMembers = can("tenant.members.read") || can("tenant.members.manage");
+  const showMembers = can("tenant.members.read");
   const showRoles = can("tenant.roles.manage") || can("tenant.members.read");
 
   return (

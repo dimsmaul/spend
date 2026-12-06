@@ -176,6 +176,10 @@ export const usePostDocument = (t: string, k: DocKind) =>
   useFinanceMutation(t, (id: string) => api.postDocument(t, k, id));
 export const useVoidDocument = (t: string, k: DocKind) =>
   useFinanceMutation(t, (v: { id: string; date: string }) => api.voidDocument(t, k, v.id, v.date));
+export const useVoidPayment = (t: string, k: DocKind) =>
+  useFinanceMutation(t, (v: { id: string; paymentId: string; date?: string }) =>
+    api.voidPayment(t, k, v.id, v.paymentId, v.date),
+  );
 /** Returns the payment; the invalidation refetches the document. */
 export const usePayDocument = (t: string, k: DocKind) =>
   useFinanceMutation(t, (v: { id: string; body: PaymentInput }) => api.payDocument(t, k, v.id, v.body));

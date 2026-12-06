@@ -57,7 +57,7 @@ const Form: React.FC<Omit<Props, "open">> = ({ tenantId, kind, accounts, documen
   const [ppnMode, setPpnMode] = useState<PpnMode>(doc?.ppn_mode ?? "NONE");
   const [whtType, setWhtType] = useState<WhtKind>(doc?.wht_type ?? "NONE");
   const [whtPercent, setWhtPercent] = useState(toPercent(Number(doc?.wht_rate ?? 0)));
-  const [preset, setPreset] = useState(CUSTOM);
+  const [preset, setPreset] = useState(doc?.wht_preset || CUSTOM);
   const [memo, setMemo] = useState(doc?.memo ?? "");
   const [lines, setLines] = useState<DraftLine[]>(
     doc?.lines.map((l) => ({
@@ -106,6 +106,7 @@ const Form: React.FC<Omit<Props, "open">> = ({ tenantId, kind, accounts, documen
       ppn_mode: ppnMode,
       wht_type: whtType,
       wht_rate: whtRate,
+      wht_preset: whtType === "NONE" || preset === CUSTOM ? null : preset,
       memo: memo.trim() || null,
       ...(bill ? { vendor_ref: vendorRef.trim() || null } : {}),
       lines: lines.map((l) => ({
@@ -161,7 +162,10 @@ const Form: React.FC<Omit<Props, "open">> = ({ tenantId, kind, accounts, documen
             onChange={pickPreset}
             options={[
               { value: CUSTOM, label: t("finance.documents.whtCustom") },
-              ...presets.data.items.map((p) => ({ value: p.key, label: p.label })),
+              ...presets.data.items.map((p) => ({
+                value: p.key,
+                label: p.tax_object_code ? `${p.label} (${p.tax_object_code})` : p.label,
+              })),
             ]}
           />
         )}

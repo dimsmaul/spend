@@ -157,9 +157,9 @@ const Section: React.FC<{
   title: string;
   rows: { account: AccountRef; value: number }[];
   total: number;
-  extra?: { label: string; value: number };
+  extras?: { label: string; value: number }[];
   testId: string;
-}> = ({ title, rows, total, extra, testId }) => {
+}> = ({ title, rows, total, extras, testId }) => {
   const { t } = useI18n();
   const money = useMoney();
   return (
@@ -176,12 +176,12 @@ const Section: React.FC<{
                 <TableCell className={num}>{money(r.value)}</TableCell>
               </TableRow>
             ))}
-            {extra && (
-              <TableRow>
-                <TableCell>{extra.label}</TableCell>
-                <TableCell className={num}>{money(extra.value)}</TableCell>
+            {extras?.map((x) => (
+              <TableRow key={x.label}>
+                <TableCell>{x.label}</TableCell>
+                <TableCell className={num}>{money(x.value)}</TableCell>
               </TableRow>
-            )}
+            ))}
           </TableBody>
           <TableFooter>
             <TableRow>
@@ -196,7 +196,7 @@ const Section: React.FC<{
 };
 
 export const BalanceSheetTab: React.FC<{ tenantId: string }> = ({ tenantId }) => {
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   const [asOf, setAsOf] = useState(today);
   const report = useBalanceSheet(tenantId, asOf);
   const r = report.data;
@@ -224,7 +224,16 @@ export const BalanceSheetTab: React.FC<{ tenantId: string }> = ({ tenantId }) =>
               testId="bs-equity"
               title={t("finance.accountType.EQUITY")}
               rows={r.equity.items.map((i) => ({ account: i.account, value: i.balance }))}
-              extra={{ label: t("finance.reports.currentProfit"), value: r.equity.current_profit }}
+              extras={[
+                {
+                  label: t("finance.reports.retainedProfit", { date: formatDate(r.equity.current_profit_from) }),
+                  value: r.equity.retained_profit,
+                },
+                {
+                  label: t("finance.reports.currentProfitFrom", { date: formatDate(r.equity.current_profit_from) }),
+                  value: r.equity.current_profit,
+                },
+              ]}
               total={r.equity.total}
             />
           </div>

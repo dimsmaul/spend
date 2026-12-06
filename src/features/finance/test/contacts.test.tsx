@@ -55,10 +55,15 @@ describe("contacts list", () => {
     const dialog = await screen.findByRole("dialog");
     type(within(dialog).getByLabelText("Name"), " PT Baru ");
     type(within(dialog).getByLabelText("NPWP"), "99.999");
+    // a short NPWP gets the digit-count hint
+    expect(within(dialog).getByTestId("contact-tax-hint")).toBeTruthy();
+    type(within(dialog).getByLabelText("NPWP"), "01.234.567.8-901.000");
+    expect(within(dialog).queryByTestId("contact-tax-hint")).toBeNull();
     click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.key === "POST /contacts")).toBe(true));
+    // dots and dashes are stripped before sending
     expect(calls.find((c) => c.key === "POST /contacts")!.body).toEqual({
-      kind: "CUSTOMER", name: "PT Baru", npwp: "99.999", nik: null, address: null, email: null, is_active: true,
+      kind: "CUSTOMER", name: "PT Baru", npwp: "012345678901000", nik: null, address: null, email: null, is_active: true,
     });
   });
 

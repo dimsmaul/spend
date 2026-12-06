@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Ban, HandCoins, Pencil, Send, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useConfirm } from "@/components/confirm-provider";
@@ -13,6 +15,7 @@ import {
   usePayDocument,
   usePostDocument,
   useVoidDocument,
+  useVoidPayment,
 } from "../query/queries";
 import type { Account, DocDetail, DocKind } from "../types";
 import { DocStatusBadge } from "./doc-status-badge";
@@ -33,14 +36,17 @@ const PaymentForm: React.FC<{
   const pay = usePayDocument(tenantId, kind);
   const left = outstanding(doc);
   // the withholding still to settle; the cash is whatever remains of the outstanding
-  const whtLeft = Math.max(0, Math.min(left, Number(doc.wht_amount) - Number(doc.wht_settled)));
+  const whtCap = Number(doc.wht_amount) - Number(doc.wht_settled);
+  const whtLeft = Math.max(0, Math.min(left, whtCap));
   const [date, setDate] = useState(today());
   const [cash, setCash] = useState(cashAccounts[0]?.id ?? "");
   const [amount, setAmount] = useState(String(Math.round((left - whtLeft) * 100) / 100));
   const [wht, setWht] = useState(String(whtLeft));
 
   const total = (Number(amount) || 0) + (Number(wht) || 0);
-  const valid = !!date && !!cash && Number(amount) >= 0 && Number(wht) >= 0 && total > 0 && total <= left + 1e-6;
+  const whtOver = (Number(wht) || 0) > Math.max(0, whtCap) + 1e-6;
+  const valid =
+    !!date && !!cash && Number(amount) >= 0 && Number(wht) >= 0 && total > 0 && total <= left + 1e-6 && !whtOver;
 
   return (
     <form
@@ -65,6 +71,7 @@ const PaymentForm: React.FC<{
         <LabeledInput id="pay-wht" type="number" min="0" step="0.01" label={t("finance.documents.paymentWht")} className={num} value={wht} onChange={(e) => setWht(e.target.value)} />
       </div>
       {total > left + 1e-6 && <p className="text-xs text-destructive">{t("finance.errors.payment_exceeds_outstanding")}</p>}
+      {whtOver && <p className="text-xs text-destructive">{t("finance.errors.wht_exceeds_document")}</p>}
       <ErrorAlert error={pay.error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
@@ -95,10 +102,18 @@ const Body: React.FC<{
   const [voiding, setVoiding] = useState(false);
   const [voidDate, setVoidDate] = useState(today());
   const [paying, setPaying] = useState(false);
+  const voidPayment = useVoidPayment(tenantId, kind);
+  const [voidingPayment, setVoidingPayment] = useState<string | null>(null);
+  const [paymentVoidDate, setPaymentVoidDate] = useState(today());
 
   const canManage = can(`finance.${kind}.manage`);
+  const canAccounts = can("finance.accounts.read");
+  const canPayments = can("finance.payments.manage");
   const left = outstanding(doc);
-  const canPay = can("finance.payments.manage") && (doc.status === "POSTED" || doc.status === "PARTIAL") && left > 0;
+  const canPay = canPayments && canAccounts && (doc.status === "POSTED" || doc.status === "PARTIAL") && left > 0;
+  // editing and payments need the account pickers, which need finance.accounts.read
+  const needsAccounts = !canAccounts && (canPayments || (canManage && doc.status === "DRAFT"));
+  const hasActivePayment = doc.payments.some((p) => p.status !== "VOID");
   const accountName = (id: string) => {
     const a = accounts.find((x) => x.id === id);
     return a ? `${a.code} ${a.name}` : id;
@@ -166,23 +181,74 @@ const Body: React.FC<{
                 <TableHead>{t("finance.documents.cashAccount")}</TableHead>
                 <TableHead className={num}>{t("finance.documents.paymentAmount")}</TableHead>
                 <TableHead className={num}>{t("finance.documents.paymentWht")}</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {doc.payments.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>{formatDate(p.date)}</TableCell>
-                  <TableCell>{accountName(p.cash_account_id)}</TableCell>
-                  <TableCell className={num}>{money(p.amount)}</TableCell>
-                  <TableCell className={num}>{money(p.wht_amount)}</TableCell>
-                </TableRow>
-              ))}
+              {doc.payments.map((p) => {
+                const isVoid = p.status === "VOID";
+                return (
+                  <TableRow key={p.id} data-testid={`payment-${p.id}`} className={isVoid ? "text-muted-foreground line-through" : undefined}>
+                    <TableCell>{formatDate(p.date)}</TableCell>
+                    <TableCell>{accountName(p.cash_account_id)}</TableCell>
+                    <TableCell className={num}>{money(p.amount)}</TableCell>
+                    <TableCell className={num}>{money(p.wht_amount)}</TableCell>
+                    <TableCell className="no-underline">
+                      {isVoid ? (
+                        <Badge variant="secondary" className="no-underline">{t("finance.documents.paymentVoid")}</Badge>
+                      ) : (
+                        canPayments && (
+                          <div className="flex flex-wrap items-end justify-end gap-2">
+                            {voidingPayment === p.id && (
+                              <>
+                                <Input
+                                  type="date"
+                                  aria-label={t("finance.documents.voidDate")}
+                                  value={paymentVoidDate}
+                                  onChange={(e) => setPaymentVoidDate(e.target.value)}
+                                  className="w-36"
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  disabled={!paymentVoidDate || voidPayment.isPending}
+                                  onClick={() =>
+                                    voidPayment.mutate(
+                                      { id: doc.id, paymentId: p.id, date: paymentVoidDate },
+                                      { onSuccess: () => setVoidingPayment(null) },
+                                    )
+                                  }
+                                >
+                                  {t("finance.documents.confirmVoidPayment")}
+                                </Button>
+                              </>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              data-testid={`void-payment-${p.id}`}
+                              onClick={() => setVoidingPayment((v) => (v === p.id ? null : p.id))}
+                            >
+                              {t("finance.documents.voidPayment")}
+                            </Button>
+                          </div>
+                        )
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
       )}
 
-      <ErrorAlert error={post.error ?? voidDoc.error ?? remove.error} />
+      <ErrorAlert error={post.error ?? voidDoc.error ?? remove.error ?? voidPayment.error} />
+      {needsAccounts && (
+        <p data-testid="needs-accounts" className="text-xs text-muted-foreground">
+          {t("finance.documents.needsAccounts")}
+        </p>
+      )}
 
       {paying && canPay && (
         <PaymentForm tenantId={tenantId} kind={kind} doc={doc} cashAccounts={cashAccounts} onDone={() => setPaying(false)} />
@@ -210,17 +276,19 @@ const Body: React.FC<{
               <Trash2 className="h-4 w-4" />
               {t("common.delete")}
             </Button>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onEdit(doc)}>
-              <Pencil className="h-4 w-4" />
-              {t("common.edit")}
-            </Button>
+            {canAccounts && (
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onEdit(doc)}>
+                <Pencil className="h-4 w-4" />
+                {t("common.edit")}
+              </Button>
+            )}
             <Button size="sm" className="gap-1.5" disabled={post.isPending} onClick={() => post.mutate(doc.id)}>
               <Send className="h-4 w-4" />
               {t("finance.documents.post")}
             </Button>
           </>
         )}
-        {canManage && doc.status === "POSTED" && doc.payments.length === 0 && (
+        {canManage && doc.status === "POSTED" && !hasActivePayment && (
           <>
             {voiding && (
               <>

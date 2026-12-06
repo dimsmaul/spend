@@ -115,6 +115,8 @@ export const voidDocument = (t: string, kind: DocKind, docId: string, date: stri
   call<DocDetail>(t, `/${kind}/${id(docId)}/void`, { method: "POST", body: { date } });
 export const payDocument = (t: string, kind: DocKind, docId: string, body: PaymentInput) =>
   call<DocPayment>(t, `/${kind}/${id(docId)}/payments`, { method: "POST", body });
+export const voidPayment = (t: string, kind: DocKind, docId: string, paymentId: string, date?: string) =>
+  call<DocDetail>(t, `/${kind}/${id(docId)}/payments/${id(paymentId)}/void`, { method: "POST", body: { date } });
 export const whtPresets = (t: string) => call<List<WhtPreset>>(t, "/tax/presets");
 
 /** The CSV text of an export. */
