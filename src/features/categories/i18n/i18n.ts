@@ -1,6 +1,27 @@
 import type { TranslationDictionary } from "@/i18n/types";
 
 export const en: TranslationDictionary = {
+  categories: {
+    title: "Categories",
+    desc: "The categories used by transactions, budgets, recurring schedules and the inbox.",
+    listAria: "Categories",
+    name: "Name",
+    newName: "New category",
+    add: "Add category",
+    save: "Save name",
+    rename: "Rename {name}",
+    delete: "Delete {name}",
+    locked: "Locked",
+    renameHint: "Renaming also renames existing transactions, recurring schedules and inbox items.",
+    lockedNote: '"Lainnya" is the fallback category, so it cannot be changed.',
+    errors: {
+      required: "Enter a name.",
+      tooLong: "Use 50 characters or fewer.",
+      exists: "A category with that name already exists.",
+      locked: "This category cannot be changed.",
+      notFound: "Category not found.",
+    },
+  },
   categoryRules: {
     title: "Category Rules",
     desc: "Put a transaction in a category by its description. Rules are checked from top to bottom and the first match wins, so move the more specific ones up. Used when importing a bank statement, when typing a transaction, and as hints for the AI.",
@@ -34,6 +55,27 @@ export const en: TranslationDictionary = {
 };
 
 export const id: TranslationDictionary = {
+  categories: {
+    title: "Kategori",
+    desc: "Kategori yang dipakai transaksi, budget, jadwal rutin, dan inbox.",
+    listAria: "Kategori",
+    name: "Nama",
+    newName: "Kategori baru",
+    add: "Tambah kategori",
+    save: "Simpan nama",
+    rename: "Ganti nama {name}",
+    delete: "Hapus {name}",
+    locked: "Terkunci",
+    renameHint: "Ganti nama juga mengganti nama di transaksi, jadwal rutin, dan inbox yang sudah ada.",
+    lockedNote: '"Lainnya" adalah kategori cadangan, jadi tidak bisa diubah.',
+    errors: {
+      required: "Isi nama kategori.",
+      tooLong: "Maksimal 50 karakter.",
+      exists: "Kategori dengan nama itu sudah ada.",
+      locked: "Kategori ini tidak bisa diubah.",
+      notFound: "Kategori tidak ditemukan.",
+    },
+  },
   categoryRules: {
     title: "Aturan Kategori",
     desc: "Masukkan transaksi ke kategori berdasarkan deskripsinya. Aturan dicek dari atas ke bawah dan yang pertama cocok menang, jadi taruh yang lebih spesifik di atas. Dipakai saat impor mutasi bank, saat mengetik transaksi, dan sebagai petunjuk untuk AI.",

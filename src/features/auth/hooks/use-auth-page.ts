@@ -10,6 +10,7 @@ import {
   resetPasswordForEmail as apiResetPasswordForEmail,
   updatePassword as apiUpdatePassword,
 } from "../query/auth";
+import { acceptInvite, INVITE_MIN_PASSWORD } from "../query/invite";
 import {
   loginSchema,
   makeForgotSchema,
@@ -19,7 +20,7 @@ import {
   type ResetValues,
 } from "../validation/auth-schemas";
 
-export type AuthView = "login" | "forgot_password" | "reset_password";
+export type AuthView = "login" | "forgot_password" | "reset_password" | "accept_invite";
 
 interface AuthLocationState {
   error?: string;
@@ -28,7 +29,7 @@ interface AuthLocationState {
   from?: unknown;
 }
 
-export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
+export function useAuthPage(propMode?: "login" | "forgot" | "reset" | "invite") {
   const navigate = useNavigate();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
@@ -46,6 +47,7 @@ export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
   const getInitialView = (): AuthView => {
     if (propMode === "reset") return "reset_password";
     if (propMode === "forgot") return "forgot_password";
+    if (propMode === "invite" || location.pathname === "/accept-invite") return "accept_invite";
     const queryMode = searchParams.get("mode");
     const queryType = searchParams.get("type");
     if (
@@ -80,6 +82,11 @@ export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
 
   const [view, setView] = useState<AuthView>(getInitialView);
   const [isLoading, setIsLoading] = useState(false);
+  /**
+   * Accepting an invitation signs in with the code before the password is set, so the signed-in
+   * redirect waits while it is under way. "verified": the code is used up, only the password is left.
+   */
+  const [inviteStage, setInviteStage] = useState<"idle" | "verifying" | "verified">("idle");
   const run = useSingleFlight();
 
   useEffect(() => {
@@ -118,7 +125,7 @@ export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
       ? { type: "redirect", to: `/login${location.search}`, replace: true, state: location.state }
       : isAuthLoading
         ? { type: "loading" }
-        : user && view !== "reset_password"
+        : user && view !== "reset_password" && !(view === "accept_invite" && inviteStage !== "idle")
           ? { type: "redirect", to: user.user_metadata?.is_bootstrap ? "/setup" : getRedirectPath(), replace: true }
           : { type: "none" };
 
@@ -152,6 +159,43 @@ export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
       }
       switchView("login");
       navigate("/login", { replace: true });
+    });
+
+  const goInvite = () => {
+    clearMessages();
+    navigate("/accept-invite");
+  };
+
+  const backToLoginFromInvite = () =>
+    run(async () => {
+      clearMessages();
+      // Half way through, the code has already signed in: that session is dropped.
+      if (inviteStage !== "idle" && signOut) await signOut();
+      setInviteStage("idle");
+      switchView("login");
+      navigate("/login", { replace: true });
+    });
+
+  const submitInvite = (email: string, code: string, password: string) =>
+    run(async () => {
+      clearMessages();
+      if (!email.trim() || !code.trim()) return setErrorMsg(t("auth.invite.errFill"));
+      // Checked first: the code is used up once it is accepted.
+      if (password.length < INVITE_MIN_PASSWORD) return setErrorMsg(t("auth.invite.errShort"));
+      const verified = inviteStage === "verified";
+      if (!verified) setInviteStage("verifying");
+      setIsLoading(true);
+      const failed = await acceptInvite(email.trim(), code.trim(), password, verified);
+      setIsLoading(false);
+      if (failed === "code") {
+        setInviteStage("idle");
+        setErrorMsg(t("auth.invite.errCode"));
+      } else if (failed === "password") {
+        setInviteStage("verified");
+        setErrorMsg(t("auth.invite.errPassword"));
+      } else {
+        navigate(getRedirectPath(), { replace: true });
+      }
     });
 
   const onLogin = async (values: LoginValues) => {
@@ -230,5 +274,10 @@ export function useAuthPage(propMode?: "login" | "forgot" | "reset") {
     goForgot,
     backToLoginFromForgot,
     backToLoginFromReset,
+    initialEmail,
+    inviteVerified: inviteStage === "verified",
+    goInvite,
+    submitInvite,
+    backToLoginFromInvite,
   };
 }

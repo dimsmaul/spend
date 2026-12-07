@@ -40,6 +40,10 @@ export const en: TranslationDictionary = {
     pickWallet: "Wallet for these transactions",
     badgePdf: "BCA e-Statement",
     pdfImported: "Added {added} drafts to the inbox. Skipped {skipped} already imported.",
+    csvImported: "Added {added} drafts to the inbox. Skipped {skipped} already imported, {incoming} incoming and {unreadable} unreadable rows.",
+    csvErrors: {
+      format: "No header row with a date and an amount column was found. Export the statement as CSV from your bank.",
+    },
     pdfErrors: {
       bcaOnly: "PDF import supports BCA e-Statements only. Choose BCA, or import a CSV.",
       pickWallet: "Choose the wallet these transactions belong to.",
@@ -57,6 +61,17 @@ export const en: TranslationDictionary = {
     dropTitle: "Click to Choose Statement File (.PDF / .CSV)",
     dropDesc: "The statement file will be read automatically and split into transactions.",
     defaultDesc: "{bank} statement #{n}",
+    review: {
+      title: "Check draft",
+      open: "Check {description}",
+      hasPhoto: "Has a receipt photo",
+      photo: "Receipt photo",
+      dateGuessed: "The date on the receipt could not be read, so this uses the day it arrived. Check it before approving.",
+      note: "Approving records the transaction in this wallet and category.",
+      walletRequired: "Choose a wallet first.",
+      discard: "Discard",
+      discardConfirm: "Discard this draft? Nothing will be recorded.",
+    },
   },
 };
 
@@ -100,6 +115,10 @@ export const id: TranslationDictionary = {
     pickWallet: "Dompet untuk transaksi ini",
     badgePdf: "e-Statement BCA",
     pdfImported: "{added} draft ditambahkan ke inbox. {skipped} dilewati karena sudah pernah diimport.",
+    csvImported: "{added} draft ditambahkan ke inbox. Dilewati: {skipped} sudah pernah diimport, {incoming} uang masuk, {unreadable} baris tidak terbaca.",
+    csvErrors: {
+      format: "Baris judul dengan kolom tanggal dan jumlah tidak ditemukan. Ekspor mutasi sebagai CSV dari bank.",
+    },
     pdfErrors: {
       bcaOnly: "Import PDF hanya untuk e-Statement BCA. Pilih BCA, atau import CSV.",
       pickWallet: "Pilih dompet untuk transaksi ini.",
@@ -117,5 +136,16 @@ export const id: TranslationDictionary = {
     dropTitle: "Klik untuk Pilih File Mutasi (.PDF / .CSV)",
     dropDesc: "File mutasi rekening akan otomatis dibaca dan dipisah per transaksi.",
     defaultDesc: "Mutasi {bank} #{n}",
+    review: {
+      title: "Cek draft",
+      open: "Cek {description}",
+      hasPhoto: "Ada foto struk",
+      photo: "Foto struk",
+      dateGuessed: "Tanggal di struk tidak terbaca, jadi dipakai tanggal masuknya. Cek dulu sebelum approve.",
+      note: "Approve akan mencatat transaksi di dompet dan kategori ini.",
+      walletRequired: "Pilih dompet dulu.",
+      discard: "Buang",
+      discardConfirm: "Buang draft ini? Tidak ada yang dicatat.",
+    },
   },
 };

@@ -12,6 +12,7 @@ import { useInboxPage } from "../hooks/use-inbox-page";
 import { useCsvImportForm } from "../hooks/use-csv-import-form";
 import { InboxItemRow } from "../components/inbox-item-row";
 import { CsvImportDialog } from "../components/csv-import-dialog";
+import { InboxReviewDialog } from "../components/inbox-review-dialog";
 
 export const InboxPage: React.FC = () => {
   const { t } = useI18n();
@@ -151,6 +152,7 @@ export const InboxPage: React.FC = () => {
                 onSelect={(id, on) => page.toggleSelected([id], on)}
                 onApprove={page.handleApprove}
                 onDiscard={page.handleDiscard}
+                onReview={page.setReviewId}
               />
             ))}
             </>
@@ -164,6 +166,7 @@ export const InboxPage: React.FC = () => {
       </Card>
 
       <CsvImportDialog state={csvForm} />
+      <InboxReviewDialog item={page.reviewItem} wallets={page.wallets} onClose={() => page.setReviewId(null)} />
     </div>
   );
 };

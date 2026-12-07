@@ -49,6 +49,9 @@ export function useInboxPage() {
   const discardMutation = useDiscardInboxItem();
   const discardManyMutation = useDiscardInboxItems();
   const [selected, setSelected] = useState<string[]>([]);
+  /** The draft open for review; it closes by itself once the draft is handled. */
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const reviewItem = allItems.find((i) => i.id === reviewId) ?? null;
 
   const handleApprove = async (id: string) => {
     const item = inboxItems.find((i) => i.id === id);
@@ -112,5 +115,7 @@ export function useInboxPage() {
     clearSelection,
     handleApproveSelected,
     handleDiscardSelected,
+    reviewItem,
+    setReviewId,
   };
 }

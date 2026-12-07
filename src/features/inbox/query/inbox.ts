@@ -23,6 +23,9 @@ function mapInboxItem(item: any): InboxItem {
     status: item.status,
     confidence_score: item.confidence_score ? Number(item.confidence_score) : undefined,
     created_at: item.created_at,
+    // Set on drafts that came from a chat bot / a shared receipt.
+    photo: typeof item.raw_data?.photo === "string" ? item.raw_data.photo : null,
+    date_guessed: item.raw_data?.date_guessed === true,
   };
 }
 

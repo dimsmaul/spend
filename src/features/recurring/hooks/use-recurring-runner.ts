@@ -19,7 +19,11 @@ export function onRecurringRun(listener: Listener): () => void {
  * Concurrent callers (layout + page mounting together, React StrictMode) share one in-flight run;
  * across tabs the database compare-and-swap in runDueRecurringRules keeps it idempotent.
  */
-export function runRecurringAndRefresh(queryClient: QueryClient): Promise<RecurringRunResult | null> {
+export function runRecurringAndRefresh(
+  queryClient: QueryClient,
+  /** A catch-up on returning to the tab: a failed run (offline after sleep) says nothing, as on mobile. */
+  { quietOnFailure = false } = {},
+): Promise<RecurringRunResult | null> {
   if (inflight) return inflight;
   inflight = runDueRecurringRules()
     .then(async (result) => {
@@ -28,7 +32,7 @@ export function runRecurringAndRefresh(queryClient: QueryClient): Promise<Recurr
       return result;
     })
     .catch((err: unknown) => {
-      listeners.forEach((l) => l({ fatal: err instanceof Error ? err.message : "common.somethingWrong" }));
+      if (!quietOnFailure) listeners.forEach((l) => l({ fatal: err instanceof Error ? err.message : "common.somethingWrong" }));
       return null;
     })
     .finally(() => {

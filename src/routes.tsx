@@ -29,6 +29,7 @@ const publicRoutes: RouteObject[] = [
   { path: "/login", element: <AuthPage /> },
   { path: "/reset-password", element: <AuthPage mode="reset" /> },
   { path: "/forgot-password", element: <AuthPage mode="forgot" /> },
+  { path: "/accept-invite", element: <AuthPage mode="invite" /> },
   { path: "/register", element: <RegisterRedirect /> },
   { path: "/signup", element: <RegisterRedirect /> },
   { path: "/setup", element: <SetupPage /> },

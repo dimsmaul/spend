@@ -2,6 +2,19 @@ import type { TranslationDictionary } from "@/i18n/types";
 
 export const en: TranslationDictionary = {
   auth: {
+    invite: {
+      haveCode: "I have an invitation code",
+      title: "Accept invitation",
+      description: "Enter your email, the code from the email and a new password.",
+      code: "Invitation code",
+      newPassword: "New password",
+      passwordHint: "At least 8 characters.",
+      submit: "Create my account",
+      errFill: "Enter your email and the code.",
+      errShort: "The password needs at least 8 characters.",
+      errCode: "That code is wrong or has expired. Ask to be invited again.",
+      errPassword: "The password was not accepted. Try a stronger one.",
+    },
     login: "Login",
     logout: "Log Out",
     signup: "Sign Up",
@@ -75,6 +88,19 @@ export const en: TranslationDictionary = {
 
 export const id: TranslationDictionary = {
   auth: {
+    invite: {
+      haveCode: "Saya punya kode undangan",
+      title: "Terima undangan",
+      description: "Isi email, kode dari email, dan password baru.",
+      code: "Kode undangan",
+      newPassword: "Password baru",
+      passwordHint: "Minimal 8 karakter.",
+      submit: "Buat akun saya",
+      errFill: "Isi email dan kodenya.",
+      errShort: "Password minimal 8 karakter.",
+      errCode: "Kodenya salah atau sudah kedaluwarsa. Minta diundang lagi.",
+      errPassword: "Password ditolak. Coba yang lebih kuat.",
+    },
     login: "Masuk",
     logout: "Keluar",
     signup: "Daftar",

@@ -1,21 +1,20 @@
 import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { INDONESIAN_INSTITUTIONS } from "@/constants/banks";
-import { categoryFor, createMatcher, fetchCategoryRulesOrEmpty } from "@/features/categories";
 import { useI18n } from "@/i18n";
 import type { Wallet } from "@/types";
 import { parseBcaStatement } from "../import/bca-statement";
 import { readPdfText } from "../import/pdf-text";
-import { useCreateInboxItem, useImportStatement } from "../query/queries";
+import { useImportStatement } from "../query/queries";
+import { useImportCsvStatement } from "../query/csv-import";
+import { parseStatement } from "../import/csv-statement";
 import { csvImportSchema, type CsvImportValues } from "../validation/inbox-schemas";
-import { parseAmount } from "@/features/currency/money";
 
 export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unknown>) => Promise<void>) {
   const { t } = useI18n();
-  const createInboxMutation = useCreateInboxItem();
+  const csvMutation = useImportCsvStatement();
   const importMutation = useImportStatement();
-  /** What the last PDF import did, or why it failed: shown in the dialog, which covers the page. */
+  /** What the last import did, or why it failed: shown in the dialog, which covers the page. */
   const [pdfResult, setPdfResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const [isOpen, setOpen] = useState(false);
@@ -55,12 +54,33 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
     });
   };
 
+  // Bank CSV: the whole file, from its header row; money out only, rows imported before are skipped.
+  const importCsv = async (file: File) => {
+    const walletId = form.getValues("walletId");
+    setPdfResult(null);
+    const wallet = wallets.find((w) => w.id === walletId);
+    if (!wallet) return setPdfResult({ ok: false, message: t("inbox.pdfErrors.pickWallet") });
+    await run(async () => {
+      try {
+        const statement = parseStatement(await file.text());
+        if (!statement) throw new Error("inbox.csvErrors.format");
+        // Named after the wallet, as the mobile app does, so both apps spot the same row as a repeat.
+        const describe = (n: number) => t("inbox.defaultDesc", { bank: wallet.name, n });
+        const { added, skipped } = await csvMutation.mutateAsync([statement, walletId, file.name, describe]);
+        const { incoming, unreadable } = statement;
+        setPdfResult({ ok: true, message: t("inbox.csvImported", { added, skipped, incoming, unreadable }) });
+      } catch (err) {
+        const key = err instanceof Error && err.message.startsWith("inbox.") ? err.message : "common.somethingWrong";
+        setPdfResult({ ok: false, message: t(key) });
+      }
+    });
+  };
+
   // Enter / submit opens the file chooser
   const onSubmit = () => {
     fileInputRef.current?.click();
   };
 
-  // CSV Import Parser for Indonesian Bank Statements
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // picking the same file again still triggers a change
@@ -69,44 +89,7 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
       void importPdf(file);
       return;
     }
-    const selectedBank = form.getValues("bank");
-
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const text = event.target?.result as string;
-      const lines = text.split("\n").filter((l) => l.trim().length > 0);
-
-      const inst = INDONESIAN_INSTITUTIONS.find((i) => i.code === selectedBank);
-      const bankName = inst?.name || "Bank";
-      const targetWallet =
-        wallets.find((w) => w.id === form.getValues("walletId")) ||
-        wallets.find((w) => w.name.toLowerCase().includes(selectedBank)) ||
-        wallets[0];
-
-      await run(async () => {
-        const matcher = createMatcher(await fetchCategoryRulesOrEmpty());
-        for (let idx = 0; idx < Math.min(lines.length - 1, 5); idx++) {
-          const line = lines[idx + 1];
-          const parts = line.split(/[;,]/);
-          if (parts.length >= 2) {
-            const desc = parts[1]?.trim().replace(/"/g, "") || t("inbox.defaultDesc", { bank: bankName, n: idx + 1 });
-            const num = parseAmount(parts[2] ?? "");
-            if (!num) continue; // no readable amount: never invent one
-
-            await createInboxMutation.mutateAsync({
-              source: "BANK_CSV",
-              description: desc,
-              amount: num,
-              category: categoryFor(matcher, desc) ?? "Belanja",
-              wallet_id: targetWallet?.id,
-              date: new Date().toISOString().split("T")[0],
-            });
-          }
-        }
-      });
-      setOpen(false);
-    };
-    reader.readAsText(file);
+    void importCsv(file);
   };
 
   return {
@@ -115,10 +98,10 @@ export function useCsvImportForm(wallets: Wallet[], run: (fn: () => Promise<unkn
     isOpen,
     setOpen,
     open,
-fileInputRef,
+    fileInputRef,
     handleFileUpload,
     pdfResult,
     wallets,
-    isPending: createInboxMutation.isPending || importMutation.isPending || form.formState.isSubmitting,
+    isPending: csvMutation.isPending || importMutation.isPending || form.formState.isSubmitting,
   };
 }

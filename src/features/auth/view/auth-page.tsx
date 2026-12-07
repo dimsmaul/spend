@@ -6,9 +6,10 @@ import { useAuthPage } from "../hooks/use-auth-page";
 import { LoginForm } from "../components/login-form";
 import { ForgotPasswordForm } from "../components/forgot-password-form";
 import { ResetPasswordForm } from "../components/reset-password-form";
+import { AcceptInviteForm } from "../components/accept-invite-form";
 
 interface AuthPageProps {
-  mode?: "login" | "forgot" | "reset";
+  mode?: "login" | "forgot" | "reset" | "invite";
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
@@ -33,6 +34,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
         {page.view === "login" && <LoginForm page={page} />}
         {page.view === "forgot_password" && <ForgotPasswordForm page={page} />}
         {page.view === "reset_password" && <ResetPasswordForm page={page} />}
+        {page.view === "accept_invite" && <AcceptInviteForm page={page} />}
       </Card>
     </div>
   );

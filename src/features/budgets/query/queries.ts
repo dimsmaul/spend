@@ -30,6 +30,15 @@ export function useCreateBudget() {
   });
 }
 
+export function useRenameCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => budgetsApi.renameCategoryAndRecalc(id, name),
+    // The name shows up almost everywhere: transactions, budgets, recurring, inbox, rules.
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
+
 export function useDeleteCategory() {
   const queryClient = useQueryClient();
   return useMutation({
