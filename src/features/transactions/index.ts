@@ -18,3 +18,16 @@ export {
   type DateRange,
 } from "./hooks/transaction-filters";
 export { TransactionFilterBar } from "./components/transaction-filter-bar";
+export {
+  planBulkEdit,
+  selectTransactions,
+  skipCounts,
+  type BulkSelector,
+  type BulkPatch,
+  type BulkPlan,
+  type BulkChange,
+  type BulkSkipReason,
+  type BulkContext,
+} from "./domain/bulk-plan";
+export { applyBulkEdit, type BulkResult } from "./query/bulk-edit";
+export { useBulkEdit } from "./hooks/use-bulk-edit";

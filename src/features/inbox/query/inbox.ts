@@ -69,6 +69,44 @@ export async function createInboxItem(item: {
   return mapInboxItem(data);
 }
 
+/** Drafts typed or proposed elsewhere (the advisor), in one insert; each keeps its type in raw_data. */
+export async function createInboxItems(
+  items: { type: "INCOME" | "EXPENSE"; description: string; amount: number; date: string; category: string; wallet_id: string }[],
+  source: InboxSource = "MANUAL"
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const { error } = await supabase.from("transaction_inbox").insert(
+    items.map(({ type, ...item }) => ({ ...item, source, status: "PENDING", raw_data: { type } }))
+  );
+  if (error) fail(error);
+  return items.length;
+}
+
+/**
+ * Changes a PENDING draft before it is approved. The type lives in raw_data, so it is merged into
+ * what is there. Throws when the draft is gone or already handled.
+ */
+export async function updateInboxItem(
+  id: string,
+  patch: { category?: string; wallet_id?: string; date?: string; description?: string; type?: "INCOME" | "EXPENSE" }
+): Promise<void> {
+  const { type, ...columns } = patch;
+  let raw: Record<string, unknown> | undefined;
+  if (type) {
+    const { data, error } = await supabase.from("transaction_inbox").select("raw_data").eq("id", id).maybeSingle();
+    if (error) fail(error);
+    raw = { ...(data?.raw_data ?? {}), type };
+  }
+  const { data, error } = await supabase
+    .from("transaction_inbox")
+    .update({ ...columns, ...(raw ? { raw_data: raw } : {}) })
+    .eq("id", id)
+    .eq("status", "PENDING")
+    .select("id");
+  if (error) fail(error);
+  if (!data || data.length === 0) throw new Error("inbox.errors.notPending");
+}
+
 const OTHER_INCOME = INCOME_CATEGORIES.find((c) => c.id === "other")!.name;
 
 /**

@@ -22,16 +22,31 @@ export function recordLabel(change: Extract<Change, { ref: string }>, refs: RefM
       amount: money(record.amount),
     });
   }
+  if (change.kind === 'rule') return t('advisor.change.rule', { pattern: record.pattern, category: record.category });
+  if (change.kind === 'draft') {
+    return t('advisor.change.draft', { description: record.description || record.category, date: record.date, amount: String(record.amount) });
+  }
   return t(`advisor.change.${change.kind}`, { name: change.kind === 'budget' ? record.category : record.name });
 }
 
 /** What the record held before, per field name used in a change. */
 function oldValue(kind: Change['kind'], field: string, record: any): unknown {
-  if (kind === 'transaction' && field === 'wallet') return record.wallet_name;
+  if ((kind === 'transaction' || kind === 'draft') && field === 'wallet') return record.wallet_name || undefined;
   if (kind === 'budget' && field === 'name') return record.category;
   if (kind === 'budget' && field === 'limit') return record.target_amount;
   if (kind === 'budget' && field === 'categories') return undefined;
   return record[field];
+}
+
+/** ", fee 2,500, 12.5 received" for what a transfer adds; empty when nothing. */
+function extras(change: { fee?: number; toAmount?: number }, { t, money }: Words) {
+  return [
+    change.fee ? t('advisor.change.fee', { amount: money(change.fee) }) : '',
+    change.toAmount ? t('advisor.change.received', { amount: String(change.toAmount) }) : '',
+  ]
+    .filter(Boolean)
+    .map((part) => `, ${part}`)
+    .join('');
 }
 
 export function describeChange(change: Change, refs: RefMap, words: Words): string {
@@ -58,11 +73,45 @@ export function describeChange(change: Change, refs: RefMap, words: Words): stri
     if (change.kind === 'wallet') {
       return t('advisor.change.addWallet', { name: change.name, type: change.type, balance: money(change.balance) });
     }
-    return t('advisor.change.addBudget', { name: change.name, limit: money(change.limit), categories: change.categories.join(', ') });
+    if (change.kind === 'budget') {
+      return t('advisor.change.addBudget', { name: change.name, limit: money(change.limit), categories: change.categories.join(', ') });
+    }
+    if (change.kind === 'transfer') {
+      return t('advisor.change.addTransfer', {
+        description: change.description,
+        date: change.date,
+        // In the paying wallet's currency, so a plain number.
+        amount: String(change.amount),
+        from: change.from,
+        to: change.to,
+        extra: extras(change, words),
+      });
+    }
+    if (change.kind === 'recurring') {
+      return t('advisor.change.addRecurring', {
+        name: change.name,
+        type: change.type,
+        amount: String(change.amount),
+        interval: t(`advisor.interval.${change.interval}`),
+        next: change.next,
+        wallet: change.toWallet ? `${change.wallet} → ${change.toWallet}` : change.wallet,
+        extra: extras(change, words),
+      });
+    }
+    return t('advisor.change.addRule', { pattern: change.pattern, category: change.category });
   }
 
+  if (change.op === 'rules') return t('advisor.change.inboxRules');
   const what = recordLabel(change, refs, words);
   if (change.op === 'delete') return t('advisor.change.deleted', { what });
+  if (change.op === 'approve' || change.op === 'discard') return t(`advisor.change.${change.op}`, { what });
+  if (change.op === 'pause' || change.op === 'resume') return t(`advisor.change.${change.op}`, { what });
+  if (change.op === 'recur') return t('advisor.change.recur', { what, interval: t(`advisor.interval.${change.interval}`) });
+  if (change.op === 'convert') {
+    return change.to === 'TRANSFER'
+      ? t('advisor.change.toTransfer', { what, wallet: change.wallet, extra: extras(change, words) })
+      : t('advisor.change.fromTransfer', { what, type: change.to });
+  }
   const record = refs.get(change.ref)?.record ?? {};
   const diff = Object.entries(change.fields)
     .map(([field, value]) => {

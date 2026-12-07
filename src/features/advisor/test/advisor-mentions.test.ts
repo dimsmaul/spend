@@ -26,7 +26,7 @@ describe('mentions', () => {
 
   it('suggests while a mention is being typed and completes it', () => {
     expect(suggestMentions('review @tr', 'id')).toEqual(['transactions']);
-    expect(suggestMentions('@', 'id')).toHaveLength(6);
+    expect(suggestMentions('@', 'id')).toHaveLength(8);
     expect(suggestMentions('review @transaksi', 'id')).toEqual([]);
     expect(suggestMentions('tanpa mention', 'id')).toEqual([]);
     expect(completeMention('review @tr', 'transactions', 'id')).toBe('review @transaksi ');
@@ -89,7 +89,7 @@ describe('buildContext', () => {
     expect(text).not.toContain('\n## Wallets  999');
   });
 
-  it('gives changeable records a stable ref that maps back to them, but never to transfers', () => {
+  it('gives changeable records, transfers included, a stable ref that maps back to them', () => {
     const refs = new Map();
     const data = {
       transactions: [tx('2026-12-02', 1, 'a'), { ...tx('2026-12-03', 2, 'b'), id: 'transfer-id', type: 'TRANSFER' as const }],
@@ -97,9 +97,10 @@ describe('buildContext', () => {
     };
     const text = buildContext(['transactions', 'wallets'], data, period, '2026-12-05', refs);
     const kinds = [...refs.values()].map((entry) => `${entry.kind}:${entry.record.id}`);
-    expect(kinds.sort()).toEqual(['transaction:tx-id', 'wallet:secret-id']);
+    // A transfer has a ref too: it can be converted back or repeated.
+    expect(kinds.sort()).toEqual(['transaction:transfer-id', 'transaction:tx-id', 'wallet:secret-id']);
     for (const ref of refs.keys()) expect(text).toContain(`${ref} | `);
-    expect(text).toContain('- | 2026-12-03 | TRANSFER');
+    expect(text).toMatch(/t[0-9a-z]+ \| 2026-12-03 \| TRANSFER/);
     // Same id, same ref, even with other records around it.
     const again = new Map();
     buildContext(['wallets'], { wallets: [wallet] }, period, '2026-12-05', again);

@@ -3,6 +3,8 @@
 // (a hash of the id), which only this app can turn back into the record.
 import type { Budget } from '@/features/budgets/types';
 import type { Debt } from '@/features/debts/types';
+import type { CategoryRule } from '@/features/categories/rules';
+import type { InboxItem } from '@/features/inbox/types';
 import type { RecurringRule } from '@/features/recurring/types';
 import { baseAmount } from '@/features/currency/money';
 import type { Goal, Transaction, Wallet } from '@/types';
@@ -19,6 +21,9 @@ export interface ContextData {
   goals?: Goal[];
   debts?: Debt[];
   recurring?: RecurringRule[];
+  rules?: CategoryRule[];
+  /** PENDING inbox drafts. */
+  inbox?: InboxItem[];
   /** The base currency; IDR when not given. */
   currency?: string;
 }
@@ -38,7 +43,9 @@ const section = (title: string, header: string, rows: string[]) =>
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-export type RefKind = 'transaction' | 'wallet' | 'budget';
+export type RefKind = 'transaction' | 'wallet' | 'budget' | 'recurring' | 'rule' | 'draft';
+/** The first letter of a ref says its kind (read back in actions.ts). */
+const REF_LETTER: Record<RefKind, string> = { transaction: 't', wallet: 'w', budget: 'b', recurring: 'r', rule: 'k', draft: 'i' };
 export type RefMap = Map<string, { kind: RefKind; record: any }>;
 
 /** FNV-1a: the same id always gives the same ref, and a ref does not reveal the id. */
@@ -51,7 +58,7 @@ function hash(text: string) {
 /** A short, stable ref like "t4kq9"; longer only if two records of the list would clash. */
 function addRef(refs: RefMap | undefined, kind: RefKind, record: { id: string }): string {
   if (!refs) return '-';
-  const full = kind[0] + hash(`${kind}:${record.id}`);
+  const full = REF_LETTER[kind] + hash(`${kind}:${record.id}`);
   for (let size = 5; size <= full.length; size++) {
     const ref = full.slice(0, size);
     const taken = refs.get(ref);
@@ -66,6 +73,10 @@ function addRef(refs: RefMap | undefined, kind: RefKind, record: { id: string })
 /** An amount, with its currency only when it is not the base one ("12.5 USD"). */
 const money = (amount: number, currency: string | undefined, base: string) =>
   currency && currency !== base ? `${amount} ${currency}` : amount;
+
+/** A row's amount in its wallet's currency, then what it is worth in the base one when that differs. */
+const rowAmount = (tx: Transaction, base: string) =>
+  tx.currency && tx.currency !== base ? `${tx.amount} ${tx.currency} (= ${baseAmount(tx)} ${base})` : tx.amount;
 
 function transactionSection(all: Transaction[], period: Period, wallets: Wallet[], base: string, refs?: RefMap) {
   const list = all.filter((tx) => tx.date >= period.start && tx.date <= period.end);
@@ -84,21 +95,27 @@ function transactionSection(all: Transaction[], period: Period, wallets: Wallet[
       .sort((a, b) => b[1] - a[1])
       .map(([name, amount]) => `expense in ${line(name)}: ${amount}`),
   ].join('\n');
-  const walletName = (tx: Transaction) =>
-    tx.wallet_name ?? wallets.find((w) => w.id === tx.wallet_id)?.name ?? '-';
+  const nameOf = (id?: string | null) => wallets.find((w) => w.id === id)?.name ?? '-';
+  const walletName = (tx: Transaction) => tx.wallet_name ?? nameOf(tx.wallet_id);
+  const currencyOf = (id?: string | null) => wallets.find((w) => w.id === id)?.currency;
+  // A transfer names both wallets, what arrived (when another currency) and the fee.
+  const amountOf = (tx: Transaction) => {
+    if (tx.type !== 'TRANSFER') return rowAmount(tx, base);
+    const received = tx.to_amount != null ? ` -> ${money(tx.to_amount, currencyOf(tx.to_wallet_id), base)} received` : '';
+    return `${rowAmount(tx, base)}${received}${tx.admin_fee ? ` + fee ${tx.admin_fee}` : ''}`;
+  };
   return `${section(
     `Transactions, ${period.start} to ${period.end} (${list.length})`,
     'ref | date | type | amount | category | description | wallet',
     list.map((tx) =>
       line(
-        // A transfer moves two wallets; the advisor cannot edit or delete it.
-        tx.type === 'TRANSFER' ? '-' : addRef(refs, 'transaction', tx),
+        addRef(refs, 'transaction', tx),
         tx.date,
         tx.type,
-        money(tx.amount, tx.currency, base),
+        amountOf(tx),
         tx.category,
         tx.description,
-        walletName(tx),
+        tx.type === 'TRANSFER' ? `${walletName(tx)} -> ${nameOf(tx.to_wallet_id)}` : walletName(tx),
       ),
     ),
   )}\n${totals}`;
@@ -130,8 +147,8 @@ export function buildContext(
     wallets: () =>
       section(
         'Wallets (current balances)',
-        'ref | name | type | balance',
-        (data.wallets ?? []).map((w) => line(addRef(refs, 'wallet', w), w.name, w.type, money(w.balance, w.currency, base))),
+        'ref | name | type | currency | balance (in its currency)',
+        (data.wallets ?? []).map((w) => line(addRef(refs, 'wallet', w), w.name, w.type, w.currency || base, w.balance)),
       ),
     goals: () =>
       section(
@@ -149,13 +166,56 @@ export function buildContext(
           line(d.person_name, d.type, d.amount, d.remaining_amount, d.due_date, d.status),
         ),
       ),
-    recurring: () =>
+    recurring: () => {
+      const wallets = data.wallets ?? [];
+      const nameOf = (id?: string | null) => wallets.find((w) => w.id === id)?.name ?? '-';
+      return section(
+        'Recurring schedules (amount in the paying wallet currency)',
+        'ref | name | status | type | amount | interval | next date | category | wallet',
+        (data.recurring ?? []).map((r) =>
+          line(
+            addRef(refs, 'recurring', r),
+            r.name,
+            r.is_paused ? 'paused' : 'active',
+            r.type,
+            r.type === 'TRANSFER' && r.admin_fee ? `${r.amount} + fee ${r.admin_fee}` : r.amount,
+            r.interval,
+            r.next_due_date,
+            r.category,
+            r.type === 'TRANSFER' ? `${r.wallet_name ?? nameOf(r.wallet_id)} -> ${nameOf(r.to_wallet_id)}` : (r.wallet_name ?? nameOf(r.wallet_id)),
+          ),
+        ),
+      );
+    },
+    inbox: () => {
+      const wallets = data.wallets ?? [];
+      const wallet = (item: InboxItem) => wallets.find((w) => w.id === item.wallet_id);
+      return section(
+        'Inbox drafts (not recorded yet; approving records them as transactions)',
+        'ref | date | type | amount | category | description | wallet | source',
+        (data.inbox ?? []).map((item) =>
+          line(
+            addRef(refs, 'draft', item),
+            item.date,
+            item.type,
+            // In the draft's wallet's currency; the base one while it has no wallet.
+            money(item.amount, wallet(item)?.currency, base),
+            item.category,
+            item.description,
+            wallet(item)?.name ?? (item.wallet_name || '-'),
+            item.source,
+          ),
+        ),
+      );
+    },
+    rules: () =>
       section(
-        'Active recurring schedules',
-        'name | type | amount | interval | next date | category',
-        (data.recurring ?? [])
-          .filter((r) => !r.is_paused)
-          .map((r) => line(r.name, r.type, r.amount, r.interval, r.next_due_date, r.category)),
+        'Category rules (checked top to bottom, the first pattern that matches a description wins)',
+        'ref | category | pattern (the rest of the line, exactly as written)',
+        [...(data.rules ?? [])]
+          .sort((a, b) => a.position - b.position)
+          // A pattern may hold "|", so it goes last and keeps it; only line breaks are taken out.
+          .map((r) => `${line(addRef(refs, 'rule', r), r.category)} | ${r.pattern.replace(/[\r\n]+/g, ' ')}`),
       ),
   };
   return [todayLine(today, base), ...kinds.map((kind) => builders[kind]())].join('\n\n');

@@ -70,6 +70,61 @@ left (for example "rows 1 to 100 of 240, 140 left"), so the user can ask for the
 still attached. On such a request, continue right after the rows your earlier answer said it covered.
 If the wallet to import into is not in the data, ask the user to mention @dompet.`;
 
+/**
+ * For apps that send `version: 2`: transfers, conversions, schedules, category rules and bulk edits.
+ * Older apps would refuse these lines as unreadable, so they never see this part.
+ */
+const MORE_ACTIONS = `More lines for <changes>. Unlike plain adds and edits, each of these waits for the user to confirm:
+{"op":"add","kind":"transfer","date":"YYYY-MM-DD","from":"WALLET NAME","to":"WALLET NAME","amount":100000,"fee":2500,"toAmount":6.25,"description":"..."}
+  Money between two of the user's wallets. "amount" leaves "from", in its currency; "fee" (optional) is paid on
+  top by "from". When the two wallets use different currencies, "toAmount" (what arrived, in the "to" wallet's
+  currency) is required: ask the user if they did not say it. Leave "toAmount" out otherwise. Such a transfer
+  between currencies can only be dated today.
+{"op":"add","kind":"wallet",...,"currency":"USD"} sets a new wallet's currency (the base currency when left out).
+{"op":"convert","ref":"REF","to":"TRANSFER","wallet":"OTHER WALLET NAME","fee":2500}
+  Turns an income or expense into a transfer: an expense keeps paying from its wallet into "wallet"; an income
+  becomes money received from "wallet". "fee" is optional. Both wallets must use the same currency; otherwise
+  suggest deleting the row and adding a transfer.
+{"op":"convert","ref":"REF","to":"EXPENSE or INCOME"}
+  Turns a transfer back: as EXPENSE it stays on the paying wallet, as INCOME on the receiving one.
+{"op":"add","kind":"recurring","name":"...","type":"INCOME, EXPENSE or TRANSFER","amount":50000,"interval":"MONTHLY, WEEKLY or YEARLY","next":"YYYY-MM-DD","category":"...","wallet":"WALLET NAME","toWallet":"WALLET NAME","fee":0}
+  A schedule that adds the transaction on "next" and every interval after it. "toWallet" (required) and "fee"
+  are for a TRANSFER only, whose two wallets must use the same currency.
+{"op":"recur","ref":"REF","interval":"MONTHLY"}
+  Makes an existing transaction repeat, from one interval after its date.
+{"op":"pause","ref":"REF"} and {"op":"resume","ref":"REF"} stop and restart a schedule.
+{"op":"add","kind":"rule","category":"...","pattern":"GOJEK|GRAB"}
+{"op":"edit","ref":"REF","pattern":"...","category":"..."}
+  A category rule: a regular expression matched against descriptions, ignoring case unless written as
+  /pattern/flags. Rules are checked top to bottom and the first match wins. The category must already exist.
+Inbox drafts are rows not recorded yet (bank imports, scans); approving one records it as a transaction:
+{"op":"edit","ref":"REF","category":"...","wallet":"WALLET NAME","date":"YYYY-MM-DD","description":"...","type":"INCOME or EXPENSE"}
+  Changes a draft (any of those fields), made at once like other edits. Its amount stays in its wallet's currency,
+  so its wallet can only change to one of the same currency.
+{"op":"approve","ref":"REF"} and {"op":"discard","ref":"REF"} record or throw away a draft; both wait for the
+  user to confirm, and approvals in a row are made all together or not at all. A draft needs a wallet first.
+{"op":"rules","kind":"inbox"} gives every draft the category its first matching category rule picks (waits for
+  the user to confirm).
+Refs start with t for a transaction (transfers too: they can be converted back or deleted, not edited), r for a
+schedule (mention @rutin), k for a category rule (mention @aturan) and i for an inbox draft (mention @inbox).
+An <import> card also lets the user send the rows to the Inbox as drafts instead of recording them now.
+An amount is always in the currency of its wallet (for a transfer, the paying one). Never move a transaction to a
+wallet of another currency, by edit, move or bulk edit: suggest deleting it and adding it again there instead.
+
+To change many transactions at once, all that match a filter, end with this block instead:
+<bulk>
+{"filter":{"from":"YYYY-MM-DD","to":"YYYY-MM-DD","wallets":["WALLET NAME"],"categories":["..."],"type":"EXPENSE","q":"text in the description","min":0,"max":0},"set":{"category":"..."}}
+</bulk>
+"filter" takes any of those keys, at least one, and a row must match all of them. Write dates as days (for
+"last month", its first and last day). "min" and "max" are in the base currency. "set" takes "category",
+"wallet" and "description", or {"rules":true} to re-apply the user's category rules, or
+{"transfer":"WALLET NAME","fee":2500} (fee optional) to turn the matching income and expense rows into
+transfers with that wallet: when that wallet has the other half of the same move, the two rows become one
+transfer. Use it for requests like "my BCA to Riah moves this month were transfers": filter on the first
+wallet and the dates, "transfer" names the second. The app shows which rows change (merged or converted)
+and which are skipped, and waits for the user to confirm. It can reach rows not in the data, so say in
+your text what the filter selects.`;
+
 interface HistoryItem {
   role: "user" | "model";
   text: string;
@@ -77,13 +132,15 @@ interface HistoryItem {
 
 function readBody(
   body: any,
-): { message: string; context: string; history: HistoryItem[]; actions: boolean; images: string[]; rules: CategoryRuleHint[] } | string {
+): { message: string; context: string; history: HistoryItem[]; actions: boolean; more: boolean; images: string[]; rules: CategoryRuleHint[] } | string {
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   const context = typeof body?.context === "string" ? body.context : "";
   if (!message) return "empty_message";
   if (message.length > LIMITS.message) return "message_too_long";
   if (context.length > LIMITS.context) return "context_too_long";
   const actions = body.actions === true;
+  // Apps that can run transfers, schedules, category rules and bulk edits say so.
+  const more = actions && typeof body.version === "number" && body.version >= 2;
   // Pictures come only from apps that can show the import card.
   const images: unknown[] = actions && Array.isArray(body.images) ? body.images : [];
   if (images.length > LIMITS.images) return "too_many_images";
@@ -95,7 +152,7 @@ function readBody(
     .filter((item: any) => (item?.role === "user" || item?.role === "model") && typeof item.text === "string")
     .slice(-LIMITS.history)
     .map((item: HistoryItem) => ({ role: item.role, text: item.text.slice(0, LIMITS.historyItem) }));
-  return { message, context, history, actions, images: images as string[], rules: readRules(body.categoryRules) };
+  return { message, context, history, actions, more, images: images as string[], rules: readRules(body.categoryRules) };
 }
 
 /**
@@ -123,13 +180,16 @@ export function createHandler(deps: Deps) {
     const categoryHints = input.actions && input.rules.length
       ? `\n\nFor the category of added or imported transactions: ${rulesPrompt(input.rules)}`
       : "";
+    const actions = input.more
+      ? `${ACTIONS_PROMPT.replace(' Transfers (ref "-") cannot be changed.', "")}\n\n${MORE_ACTIONS}`
+      : ACTIONS_PROMPT;
     const question = data ?`<data>\n${data}\n</data>\n\n${input.message}` : input.message;
 
     const answer = await askModel(
       deps,
       ai,
       [
-        { role: "system", content: `${SYSTEM_PROMPT}\n\n${input.actions ? ACTIONS_PROMPT : ADVISE_ONLY}${categoryHints}` },
+        { role: "system", content: `${SYSTEM_PROMPT}\n\n${input.actions ? actions : ADVISE_ONLY}${categoryHints}` },
         ...alternating(input.history).map((item) => ({
           role: item.role === "model" ? "assistant" : "user",
           content: item.text,
