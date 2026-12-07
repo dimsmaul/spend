@@ -157,6 +157,9 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
       const fake = seedMembers(sampleUsers);
       fake.failNext(404, "anything");
       expect((await usersApi.inviteUser("a@spend.local")).error?.message).toBe("members.errors.not_deployed");
+      // the function itself answers 404 when the account is gone
+      fake.failNext(404, "not_found");
+      expect((await usersApi.resendInvitation("budi@spend.local")).error?.message).toBe("members.errors.not_found");
       fake.failNext(500, "boom");
       await expect(usersApi.getAuthorizedUsers()).rejects.toThrow("members.errors.failed");
     });

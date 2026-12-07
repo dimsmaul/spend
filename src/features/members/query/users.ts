@@ -32,10 +32,10 @@ async function call(body: Action) {
   const { data, error } = await supabase.functions.invoke("members", { body });
   if (error) {
     const response = (error as { context?: Response }).context;
-    // A function that is not deployed yet answers 404.
-    if (response?.status === 404) throw new Error("members.errors.not_deployed");
     const answer = await response?.json?.().catch(() => null);
-    throw new Error(`members.errors.${KNOWN.includes(answer?.error) ? answer.error : "failed"}`);
+    if (KNOWN.includes(answer?.error)) throw new Error(`members.errors.${answer.error}`);
+    // A function that is not deployed yet answers 404, with none of our codes.
+    throw new Error(`members.errors.${response?.status === 404 ? "not_deployed" : "failed"}`);
   }
   return data;
 }
