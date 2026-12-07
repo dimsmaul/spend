@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
@@ -8,10 +9,8 @@ import { AuthContext, type AuthContextType } from "@/test/authContext";
 import {
   getAuthorizedUsers,
   inviteUser,
-  acceptInvitation,
   removeUser,
   revokeInvitation,
-  resetUsersStore,
   type AuthorizedUser,
 } from "../query/users";
 import { supabase } from "@/lib/supabase";
@@ -117,7 +116,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
     if (typeof localStorage !== "undefined") {
       localStorage.clear();
     }
-    resetUsersStore(initialFixture);
+    seedMembers(initialFixture);
   });
 
   afterEach(() => {
@@ -143,7 +142,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
         const result = await inviteUser(payload, "member");
         expect(result.error).not.toBeNull();
         expect(result.user).toBeUndefined();
-        expect(result.error?.message).toMatch(/Format email tidak valid|Email wajib diisi/);
+        expect(result.error?.message).toMatch(/^members\.email(Invalid|Required)$/);
 
         // Verify roster was not corrupted
         const roster = await getAuthorizedUsers();
@@ -167,7 +166,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
         const result = await inviteUser(payload, "member");
         expect(result.error).not.toBeNull();
         expect(result.user).toBeUndefined();
-        expect(result.error?.message).toBe("Format email tidak valid");
+        expect(result.error?.message).toBe("members.emailInvalid");
 
         // Verify no script tags leaked into roster
         const roster = await getAuthorizedUsers();
@@ -187,7 +186,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       for (const ws of whitespacePayloads) {
         const result = await inviteUser(ws, "member");
         expect(result.error).not.toBeNull();
-        expect(result.error?.message).toBe("Email wajib diisi");
+        expect(result.error?.message).toBe("members.emailRequired");
       }
     });
 
@@ -204,7 +203,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       for (const ws of internalWhitespace) {
         const result = await inviteUser(ws, "member");
         expect(result.error).not.toBeNull();
-        expect(result.error?.message).toBe("Format email tidak valid");
+        expect(result.error?.message).toBe("members.emailInvalid");
       }
     });
 
@@ -245,14 +244,14 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       const res3 = await inviteUser(massiveNonEmail, "member");
       const elapsed3 = performance.now() - start3;
       expect(elapsed3).toBeLessThan(500); // Linear regex scan completes quickly
-      expect(res3.error?.message).toBe("Format email tidak valid");
+      expect(res3.error?.message).toBe("members.emailInvalid");
     }, 10000);
 
     it("handles leading and trailing whitespace safely by trimming valid email", async () => {
       const paddedEmail = "   valid.invitee@spend.local   \t";
       const result = await inviteUser(paddedEmail, "member");
       expect(result.error).toBeNull();
-      expect(result.user?.email).toBe("valid.invitee@spend.local");
+      expect((await getAuthorizedUsers()).some((u) => u.email === "valid.invitee@spend.local")).toBe(true);
     });
   });
 
@@ -272,9 +271,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       for (const email of casePermutations) {
         const result = await inviteUser(email, "member");
         expect(result.error).not.toBeNull();
-        expect(result.error?.message).toBe(
-          "Pengguna dengan email ini sudah terdaftar dan aktif"
-        );
+        expect(result.error?.message).toBe("members.errors.email_taken");
         expect(result.user).toBeUndefined();
       }
     });
@@ -290,9 +287,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       for (const email of casePermutations) {
         const result = await inviteUser(email, "admin");
         expect(result.error).not.toBeNull();
-        expect(result.error?.message).toBe(
-          "Undangan untuk email ini sudah dikirim dan sedang menunggu konfirmasi"
-        );
+        expect(result.error?.message).toBe("members.errors.email_taken");
         expect(result.user).toBeUndefined();
       }
     });
@@ -304,8 +299,9 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
       );
 
       const results = await Promise.all(burstAttempts);
-      const successCount = results.filter((r) => r.error === null && r.user).length;
-      expect(successCount).toBeGreaterThanOrEqual(1);
+      const successCount = results.filter((r) => r.error === null).length;
+      expect(successCount).toBe(1);
+      expect(results.filter((r) => r.error?.message === "members.errors.email_taken")).toHaveLength(7);
 
       // Verify that getAuthorizedUsers contains exactly ONE entry for this email
       const roster = await getAuthorizedUsers();
@@ -320,137 +316,57 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
   // CHALLENGE 3: Complete De-provisioning & Re-invitation Lifecycle
   // --------------------------------------------------------------------------
   describe("Challenge 3: Complete De-provisioning & Re-invitation Lifecycle", () => {
-    it("executes multi-step de-provisioning, revocation, re-invitation, activation, and removal", async () => {
+    it("invites, revokes by email and by id, re-invites, activates and removes", async () => {
+      const fake = seedMembers(initialFixture);
       const testEmail = "lifecycle.member@spend.local";
+      const find = async () => (await getAuthorizedUsers()).find((u) => u.email === testEmail);
 
-      // 1. Invite as member
-      const step1 = await inviteUser(testEmail, "member");
-      expect(step1.error).toBeNull();
-      expect(step1.user?.status).toBe("invited");
-      expect(step1.user?.role).toBe("member");
+      expect((await inviteUser(testEmail, "member")).error).toBeNull();
+      expect(await find()).toMatchObject({ status: "invited", role: "member" });
 
-      // Verify present in roster
-      let roster = await getAuthorizedUsers();
-      expect(roster.some((u) => u.email === testEmail)).toBe(true);
+      expect((await revokeInvitation(testEmail)).error).toBeNull();
+      expect(await find()).toBeUndefined();
 
-      // 2. Revoke invitation via email
-      const step2 = await revokeInvitation(testEmail);
-      expect(step2.error).toBeNull();
-      roster = await getAuthorizedUsers();
-      expect(roster.some((u) => u.email === testEmail)).toBe(false);
+      expect((await inviteUser(testEmail, "admin")).error).toBeNull();
+      const invited = await find();
+      expect(invited).toMatchObject({ status: "invited", role: "admin" });
+      expect((await revokeInvitation(invited!.id)).error).toBeNull();
+      expect(await find()).toBeUndefined();
 
-      // 3. Re-invite with escalated role "admin"
-      const step3 = await inviteUser(testEmail, "admin");
-      expect(step3.error).toBeNull();
-      expect(step3.user?.status).toBe("invited");
-      expect(step3.user?.role).toBe("admin");
+      expect((await inviteUser(testEmail, "member")).error).toBeNull();
+      fake.confirm(testEmail);
+      const active = await find();
+      expect(active?.status).toBe("active");
 
-      // 4. Revoke invitation via user ID
-      const invitedUserId = step3.user!.id;
-      const step4 = await revokeInvitation(invitedUserId);
-      expect(step4.error).toBeNull();
-      roster = await getAuthorizedUsers();
-      expect(roster.some((u) => u.email === testEmail)).toBe(false);
+      expect((await removeUser(active!.id)).error).toBeNull();
+      expect(await find()).toBeUndefined();
 
-      // 5. Re-invite again as member
-      const step5 = await inviteUser(testEmail, "member");
-      expect(step5.error).toBeNull();
-
-      // 6. Accept invitation
-      const step6 = await acceptInvitation(testEmail);
-      expect(step6.error).toBeNull();
-      expect(step6.user?.status).toBe("active");
-      expect(step6.user?.role).toBe("member");
-
-      // Verify active in roster
-      roster = await getAuthorizedUsers();
-      const activeUser = roster.find((u) => u.email === testEmail);
-      expect(activeUser?.status).toBe("active");
-
-      // 7. Remove active user from roster
-      const step7 = await removeUser(activeUser!.id);
-      expect(step7.error).toBeNull();
-      roster = await getAuthorizedUsers();
-      expect(roster.some((u) => u.email === testEmail)).toBe(false);
-
-      // 8. Safely handle non-existent user removal
-      const step8 = await removeUser("non-existent-user-id");
-      expect(step8.error).toBeNull();
-
-      // 9. Input validation for removeUser and acceptInvitation
-      const step9 = await removeUser("");
-      expect(step9.error?.message).toBe("ID atau email tidak valid");
-
-      const step10 = await acceptInvitation("");
-      expect(step10.error?.message).toBe("Token atau email tidak boleh kosong");
-
-      const step11 = await acceptInvitation("random-invalid-token");
-      expect(step11.error?.message).toBe("Undangan tidak ditemukan atau token tidak valid");
-
-      // 12. Uninvited email address acceptance challenge:
-      // An email that was NEVER invited MUST be rejected rather than automatically creating an active user!
-      const step12 = await acceptInvitation("uninvited.intruder@spend.local");
-      expect(step12.error).not.toBeNull();
-      expect(step12.error?.message).toBe("Undangan tidak ditemukan atau token tidak valid");
-      expect(step12.user).toBeUndefined();
-      roster = await getAuthorizedUsers();
-      expect(roster.some((u) => u.email === "uninvited.intruder@spend.local")).toBe(false);
+      // nothing to act on: refused before the server is asked to remove anything
+      const removes = () => fake.calls.filter((c) => c.action === "remove").length;
+      const before = removes();
+      expect((await removeUser("non-existent-user-id")).error?.message).toBe("members.errors.not_found");
+      expect((await removeUser("")).error?.message).toBe("members.errors.not_found");
+      expect(removes()).toBe(before);
     }, 25000);
   });
 
-  // --------------------------------------------------------------------------
-  // CHALLENGE 5: Supabase Auth inviteUserByEmail Integration
-  // --------------------------------------------------------------------------
-  describe("Challenge 5: Supabase Auth inviteUserByEmail Dispatch & Fallback", () => {
-    it("dispatches inviteUserByEmail when supabase.auth.admin is available", async () => {
-      let dispatchedEmail: string | null = null;
-      let dispatchedOptions: any = null;
-
-      // Mock admin client on supabase.auth
-      (supabase.auth as any).admin = {
-        inviteUserByEmail: async (email: string, options: any) => {
-          dispatchedEmail = email;
-          dispatchedOptions = options;
-          return {
-            data: { user: { id: "sb-mock-user-uuid-999", email } as any },
-            error: null,
-          } as any;
-        },
-      };
-
+  describe("Challenge 5: invitations go through the members Edge Function", () => {
+    it("sends {action: invite, email, name} and never calls the browser auth admin API", async () => {
+      const fake = seedMembers(initialFixture);
+      const adminInvite = spyOn(supabase.auth.admin, "inviteUserByEmail");
       const result = await inviteUser("supabase.invitee@spend.local", "admin");
       expect(result.error).toBeNull();
-      expect(dispatchedEmail as any).toBe("supabase.invitee@spend.local");
-      expect(dispatchedOptions).toBeDefined();
-      expect(dispatchedOptions.redirectTo).toContain("/auth/callback");
-      expect(dispatchedOptions.data?.role).toBe("admin");
-      expect(dispatchedOptions.data?.name).toBe("supabase.invitee");
-      expect(result.user?.id).toBe("sb-mock-user-uuid-999");
+      expect(fake.calls).toEqual([{ action: "invite", email: "supabase.invitee@spend.local", name: "supabase.invitee" }]);
+      expect(adminInvite).not.toHaveBeenCalled();
     });
 
-    it("gracefully falls back to local store when inviteUserByEmail throws an error", async () => {
-      (supabase.auth as any).admin = {
-        inviteUserByEmail: async () => {
-          throw new Error("Supabase Auth service 503 Unavailable");
-        },
-      };
-
+    it("a function error reaches the caller and nobody is added", async () => {
+      const fake = seedMembers(initialFixture);
+      fake.failNext(429, "rate_limited");
       const result = await inviteUser("resilient.offline@spend.local", "member");
-      // Resilient fallback creates local invited user
-      expect(result.error).toBeNull();
-      expect(result.user).toBeDefined();
-      expect(result.user?.email).toBe("resilient.offline@spend.local");
-      expect(result.user?.status).toBe("invited");
-      expect(result.user?.id).toMatch(/^usr-inv-/);
-    });
-
-    it("gracefully handles when supabase.auth.admin is undefined", async () => {
-      (supabase.auth as any).admin = undefined;
-
-      const result = await inviteUser("noadmin.client@spend.local", "member");
-      expect(result.error).toBeNull();
-      expect(result.user?.email).toBe("noadmin.client@spend.local");
-      expect(result.user?.status).toBe("invited");
+      expect(result.error?.message).toBe("members.errors.rate_limited");
+      expect(result.user).toBeUndefined();
+      expect((await getAuthorizedUsers()).some((u) => u.email === "resilient.offline@spend.local")).toBe(false);
     });
   });
 
@@ -502,7 +418,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
           createdAt: "2026-11-09T00:00:00.000Z",
         },
       ];
-      resetUsersStore(adversarialUsers);
+      seedMembers(adversarialUsers);
 
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(

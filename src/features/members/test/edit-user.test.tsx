@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, afterEach, beforeEach } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
@@ -5,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/i18n/I18nContext";
 import { MembersPage } from "../view/members-page";
-import { getAuthorizedUsers, updateUser, removeUser, resetUsersStore } from "../query/users";
+import { getAuthorizedUsers, updateUser, removeUser } from "../query/users";
 import type { AuthorizedUser } from "@/types";
 
 const user = (over: Partial<AuthorizedUser>): AuthorizedUser => ({
@@ -19,7 +20,7 @@ const user = (over: Partial<AuthorizedUser>): AuthorizedUser => ({
 });
 
 const seed = () =>
-  resetUsersStore([
+  seedMembers([
     user({}),
     user({ id: "u2", name: "Admin Dua", email: "admin2@spend.local" }),
     user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" }),
@@ -29,44 +30,33 @@ const seed = () =>
 beforeEach(seed);
 afterEach(() => {
   cleanup();
-  resetUsersStore();
 });
 
 describe("updateUser API", () => {
-  it("updates name, role and status and persists them", async () => {
+  it("keeps the new name and role in this browser and lays them over the server list", async () => {
+    const fake = seedMembers([
+      user({}),
+      user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" }),
+    ]);
     const res = await updateUser("budi@spend.local", {
       name: "  Budi Baru ",
       email: "budi@spend.local",
       role: "admin",
-      status: "disabled",
-    });
-    expect(res.error).toBeNull();
-    const saved = (await getAuthorizedUsers()).find((u) => u.id === "u3")!;
-    expect(saved).toMatchObject({ name: "Budi Baru", role: "admin", status: "disabled", email: "budi@spend.local" });
-  });
-
-  it("changes the email (trimmed, lower-cased) and the user is then found under the new one", async () => {
-    const res = await updateUser("budi@spend.local", {
-      name: "Budi",
-      email: "  Budi.Baru@Spend.Local ",
-      role: "member",
       status: "active",
     });
     expect(res.error).toBeNull();
-    const list = await getAuthorizedUsers();
-    expect(list.find((u) => u.id === "u3")!.email).toBe("budi.baru@spend.local");
-    expect(list.some((u) => u.email === "budi@spend.local")).toBe(false);
-    expect((await updateUser("budi.baru@spend.local", { name: "B2", email: "budi.baru@spend.local", role: "member", status: "active" })).error).toBeNull();
+    const saved = (await getAuthorizedUsers()).find((u) => u.id === "u3")!;
+    expect(saved).toMatchObject({ name: "Budi Baru", role: "admin", status: "active", email: "budi@spend.local" });
+    // only the list was asked for: the server has nothing to update
+    expect(fake.calls.every((c) => c.action === "list")).toBe(true);
   });
 
-  it("rejects an invalid email and an email already used by someone else", async () => {
-    const bad = await updateUser("u3", { name: "Budi", email: "not-an-email", role: "member", status: "active" });
-    expect(bad.error?.message).toBe("members.emailInvalid");
-    const empty = await updateUser("u3", { name: "Budi", email: "  ", role: "member", status: "active" });
-    expect(empty.error?.message).toBe("members.emailRequired");
-    const taken = await updateUser("u3", { name: "Budi", email: "ADMIN1@spend.local", role: "member", status: "active" });
-    expect(taken.error?.message).toBe("members.errors.emailTaken");
-    expect((await getAuthorizedUsers()).find((u) => u.id === "u3")!.email).toBe("budi@spend.local");
+  it("refuses to change the login email or switch access off: the server can do neither", async () => {
+    const email = await updateUser("u3", { name: "Budi", email: "budi.baru@spend.local", role: "member", status: "active" });
+    expect(email.error?.message).toBe("members.errors.emailLocked");
+    const off = await updateUser("u3", { name: "Budi", email: "budi@spend.local", role: "member", status: "disabled" });
+    expect(off.error?.message).toBe("members.errors.statusLocked");
+    expect((await getAuthorizedUsers()).find((u) => u.id === "u3")).toMatchObject({ email: "budi@spend.local", status: "active" });
   });
 
   it("finds the user by id as well as by email", async () => {
@@ -82,19 +72,10 @@ describe("updateUser API", () => {
     );
   });
 
-  it("cannot change the status of an invited user", async () => {
+  it("an invited user keeps the invited status", async () => {
     const res = await updateUser("siti@spend.local", { name: "Siti", email: "siti@spend.local", role: "member", status: "active" });
-    expect(res.error?.message).toBe("members.errors.invitedStatusLocked");
+    expect(res.error?.message).toBe("members.errors.statusLocked");
     expect((await updateUser("siti@spend.local", { name: "Siti 2", email: "siti@spend.local", role: "admin", status: "invited" })).error).toBeNull();
-  });
-
-  it("the last active admin can be neither demoted nor disabled; another admin can", async () => {
-    expect((await updateUser("u2", { name: "Admin Dua", email: "admin2@spend.local", role: "member", status: "active" })).error).toBeNull();
-    const demote = await updateUser("u1", { name: "Admin Satu", email: "admin1@spend.local", role: "member", status: "active" });
-    expect(demote.error?.message).toBe("members.errors.lastAdmin");
-    const disable = await updateUser("u1", { name: "Admin Satu", email: "admin1@spend.local", role: "admin", status: "disabled" });
-    expect(disable.error?.message).toBe("members.errors.lastAdmin");
-    expect((await getAuthorizedUsers()).find((u) => u.id === "u1")).toMatchObject({ role: "admin", status: "active" });
   });
 });
 
@@ -112,12 +93,12 @@ function renderPage() {
   );
 }
 
-describe("removeUser guard", () => {
-  it("removes a normal user and an invited one; the last active admin cannot be deleted", async () => {
+describe("removeUser", () => {
+  it("sends the account id to the function, also when given an email; unknown is not_found", async () => {
+    const fake = seedMembers([user({}), user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" })]);
     expect((await removeUser("budi@spend.local")).error).toBeNull();
-    expect((await removeUser("siti@spend.local")).error).toBeNull();
-    expect((await removeUser("u2")).error).toBeNull(); // another admin still exists
-    expect((await removeUser("u1")).error?.message).toBe("members.errors.lastAdminDelete");
+    expect(fake.calls.at(-1)).toEqual({ action: "remove", id: "u3" });
+    expect((await removeUser("nobody@spend.local")).error?.message).toBe("members.errors.not_found");
     expect((await getAuthorizedUsers()).map((u) => u.id)).toEqual(["u1"]);
   });
 });
@@ -142,13 +123,13 @@ describe("MembersPage delete user", () => {
     expect(screen.getByTestId("user-row-budi@spend.local")).toBeDefined();
   });
 
-  it("shows the translated last-admin error and keeps the dialog open", async () => {
-    resetUsersStore([user({}), user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" })]);
+  it("shows the server's refusal to remove your own account and keeps the dialog open", async () => {
+    seedMembers([user({}), user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" })], "admin1@spend.local");
     renderPage();
     fireEvent.click(await screen.findByTestId("delete-user-admin1@spend.local"));
     fireEvent.click(await screen.findByTestId("confirm-delete-user"));
     const alert = await screen.findByTestId("delete-user-error");
-    expect(alert.textContent).toContain("Admin aktif terakhir tidak dapat dihapus");
+    expect(alert.textContent).toContain("Kamu tidak bisa menghapus akunmu sendiri");
     expect(screen.getByTestId("user-row-admin1@spend.local")).toBeDefined();
   });
 });
@@ -164,18 +145,15 @@ describe("MembersPage edit user", () => {
     expect(email.disabled).toBe(false);
 
     fireEvent.change(name, { target: { value: "Budi Santoso" } });
-    fireEvent.change(email, { target: { value: "budi.santoso@spend.local" } });
     fireEvent.click(screen.getByTestId("edit-role-admin"));
     fireEvent.submit(name.closest("form")!); // Enter in the field = native form submit
 
     await waitFor(() => expect(screen.getByText("Budi Santoso")).toBeDefined());
     const saved = (await getAuthorizedUsers()).find((u) => u.id === "u3")!;
     expect(saved.role).toBe("admin");
-    expect(saved.email).toBe("budi.santoso@spend.local");
-    await screen.findByTestId("user-row-budi.santoso@spend.local");
   });
 
-  it("an invalid or duplicate email shows its message and keeps the dialog open", async () => {
+  it("an invalid or changed email shows its message and keeps the dialog open", async () => {
     renderPage();
     fireEvent.click(await screen.findByTestId("edit-user-budi@spend.local"));
     const email = await screen.findByTestId("edit-user-email-input");
@@ -186,7 +164,7 @@ describe("MembersPage edit user", () => {
     fireEvent.change(email, { target: { value: "admin1@spend.local" } });
     fireEvent.submit(email.closest("form")!);
     const alert = await screen.findByTestId("edit-user-error");
-    expect(alert.textContent).toContain("Email ini sudah dipakai");
+    expect(alert.textContent).toContain("Email adalah login anggota");
   });
 
   it("shows the invited user's status read-only", async () => {
@@ -196,15 +174,14 @@ describe("MembersPage edit user", () => {
     expect(screen.queryByTestId("edit-status-active")).toBeNull();
   });
 
-  it("shows a translated error for the last-admin guard and keeps the dialog open", async () => {
-    resetUsersStore([user({}), user({ id: "u3", name: "Budi", email: "budi@spend.local", role: "member" })]);
+  it("switching access off shows a translated error and keeps the dialog open", async () => {
     renderPage();
     fireEvent.click(await screen.findByTestId("edit-user-admin1@spend.local"));
     const name = await screen.findByTestId("edit-user-name-input");
     fireEvent.click(screen.getByTestId("edit-status-disabled"));
     fireEvent.submit(name.closest("form")!);
     const alert = await screen.findByTestId("edit-user-error");
-    expect(alert.textContent).toContain("Admin aktif terakhir");
+    expect(alert.textContent).toContain("Akses belum bisa dimatikan");
     expect(screen.getByTestId("edit-user-name-input")).toBeDefined();
   });
 

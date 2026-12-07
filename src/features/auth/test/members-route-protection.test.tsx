@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, cleanup } from "@testing-library/react";
@@ -5,7 +6,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { AuthContext, type AuthContextType } from "@/test/authContext";
-import { resetUsersStore, type AuthorizedUser } from "@/features/members/query/users";
+import { type AuthorizedUser } from "@/features/members/query/users";
 import { AppRoutes } from "@/App";
 
 // ============================================================================
@@ -107,7 +108,7 @@ describe("Adversarial Verification Suite: User Management & Invitations (R3, R4)
     if (typeof localStorage !== "undefined") {
       localStorage.clear();
     }
-    resetUsersStore(initialFixture);
+    seedMembers(initialFixture);
   });
 
   afterEach(() => {

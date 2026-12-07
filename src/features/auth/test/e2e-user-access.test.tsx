@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
@@ -21,7 +22,6 @@ import {
   acceptInvitation,
   removeUser,
   revokeInvitation,
-  resetUsersStore,
   type AuthorizedUser,
 } from "@/features/members/query/users";
 import { AppRoutes } from "@/App";
@@ -130,10 +130,11 @@ const mockBootstrapSessionUser: User = {
 // ============================================================================
 
 describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () => {
+  let fake: ReturnType<typeof seedMembers>;
   beforeEach(() => {
     localStorage.clear();
     resetBootstrapState();
-    resetUsersStore();
+    fake = seedMembers();
   });
 
   afterEach(() => {
@@ -441,20 +442,6 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         expect(result.user.user_metadata?.name).toBe("finance.head");
       });
 
-      it("T1-F5-04: newly created permanent admin appears in authorized users roster as active admin", async () => {
-        await createPermanentAdmin({
-          name: "Lead Admin",
-          email: "lead.admin@spend.local",
-          password: "SecurePassword2026!",
-        });
-
-        const users = await getAuthorizedUsers();
-        const found = users.find((u) => u.email === "lead.admin@spend.local");
-        expect(found).toBeDefined();
-        expect(found?.role).toBe("admin");
-        expect(found?.status).toBe("active");
-      });
-
       it("T1-F5-05: submitting valid admin credentials on SetupPage invokes creation and redirects", async () => {
         renderAppWithAuth(["/setup"], {
           user: mockBootstrapSessionUser,
@@ -757,30 +744,6 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         });
       });
 
-      it("T2-C3-05: rejected bootstrap attempt does not clear or corrupt existing permanent users in store", async () => {
-        await createPermanentAdmin({
-          name: "Original Admin",
-          email: "original@spend.local",
-          password: "OriginalPass2026!",
-        });
-
-        let auth!: AuthContextType;
-        function CaptureAuth() {
-          auth = useAuth();
-          return null;
-        }
-
-        render(
-          <AuthProvider>
-            <CaptureAuth />
-          </AuthProvider>
-        );
-
-        await auth.signIn("admin@spend.local", "SpendAdmin2026!");
-
-        const users = await getAuthorizedUsers();
-        expect(users.some((u) => u.email === "original@spend.local")).toBe(true);
-      });
     });
 
     // ------------------------------------------------------------------------
@@ -882,7 +845,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       });
 
       it("T2-C9-05: member list and emails are never rendered to unauthenticated visitors", () => {
-        resetUsersStore([
+        seedMembers([
           {
             id: "secret-u",
             name: "Secret Person",
@@ -943,7 +906,8 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
 
       unmount();
 
-      // Step 5: Permanent admin logs in and accesses members
+      // Step 5: Permanent admin logs in and accesses members (the server lists their new account)
+      fake = seedMembers([{ id: adminCreation.user.id, name: "Director Finance", email: "director@spend.local", status: "active" }]);
       const activeAdminUser: User = {
         id: adminCreation.user.id,
         email: "director@spend.local",
@@ -962,7 +926,6 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       // Step 6: Invite new team member
       const inviteRes = await inviteUser("analyst@spend.local", "member");
       expect(inviteRes.error).toBeNull();
-      expect(inviteRes.user?.status).toBe("invited");
 
       // Verify pending member appears
       const rosterWithInvite = await getAuthorizedUsers();
@@ -970,10 +933,10 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       expect(analystEntry).toBeDefined();
       expect(analystEntry?.status).toBe("invited");
 
-      // Step 7: Member accepts invitation (simulating callback token processing)
+      // Step 7: Member opens the link (Supabase confirms the account), then the callback runs
+      fake.confirm("analyst@spend.local");
       const acceptRes = await acceptInvitation("analyst@spend.local");
       expect(acceptRes.error).toBeNull();
-      expect(acceptRes.user?.status).toBe("active");
 
       // Verify roster reflects active status
       const updatedRoster = await getAuthorizedUsers();
@@ -1078,12 +1041,12 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         const adminInvite = await inviteUser("coadmin@corp.local", "admin");
         const memberInvite = await inviteUser("staff@corp.local", "member");
 
-        expect(adminInvite.user?.role).toBe("admin");
-        expect(memberInvite.user?.role).toBe("member");
+        expect(adminInvite.error).toBeNull();
+        expect(memberInvite.error).toBeNull();
 
-        // 2. Both accept invitations
-        await acceptInvitation("coadmin@corp.local");
-        await acceptInvitation("staff@corp.local");
+        // 2. Both open their links
+        fake.confirm("coadmin@corp.local");
+        fake.confirm("staff@corp.local");
 
         // 3. Inspect authorized roster
         const roster = await getAuthorizedUsers();
@@ -1105,12 +1068,8 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
   // ==========================================================================
   describe("Tier 4: Real-World Application Workloads", () => {
     it("T4-01: Realistic multi-member corporate onboarding: admin initial setup -> invite accountant member -> invite manager member -> search & filter roster -> member token exchange and activation", async () => {
-      // 1. Initial Setup: Create permanent admin
-      await createPermanentAdmin({
-        name: "Corporate Founder",
-        email: "founder@startup.com",
-        password: "StartupFounder2026!",
-      });
+      // 1. Initial Setup: the founder's account exists
+      fake = seedMembers([{ name: "Corporate Founder", email: "founder@startup.com", role: "admin", status: "active" }]);
 
       // 2. Invite Accountant and Manager
       await inviteUser("accountant@startup.com", "member");
@@ -1157,8 +1116,8 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         expect(page.queryByText("founder@startup.com")).toBeNull();
       });
 
-      // 6. Accountant accepts invitation via callback simulation
-      await acceptInvitation("accountant@startup.com");
+      // 6. Accountant opens the invite link
+      fake.confirm("accountant@startup.com");
 
       // Verify updated status in store
       const rosterAfterAccept = await getAuthorizedUsers();
@@ -1205,10 +1164,10 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         const inviteRes = await inviteUser(payload, "member");
         // Either rejected with format error or safely handled
         if (inviteRes.error) {
-          expect(inviteRes.error.message).toMatch(/format email tidak valid|email wajib diisi/i);
+          expect(inviteRes.error.message).toMatch(/^members\.email(Invalid|Required)$/);
         } else {
-          // If allowed, ensure no crash and stored as string
-          expect(inviteRes.user?.email).toBeDefined();
+          // If allowed, it went to the server as a plain string
+          expect(typeof fake.calls.at(-1)?.email).toBe("string");
         }
       }
 
@@ -1218,7 +1177,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
     it("T4-03: Member de-provisioning & invitation revocation: revoking pending invitation and removing active user cleans up roster", async () => {
       // 1. Invite a member
       const invite = await inviteUser("contractor@spend.local", "member");
-      expect(invite.user?.status).toBe("invited");
+      expect(invite.error).toBeNull();
 
       // 2. Revoke pending invitation
       const revokeRes = await revokeInvitation("contractor@spend.local");
@@ -1231,8 +1190,8 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       const reInvite = await inviteUser("contractor@spend.local", "member");
       expect(reInvite.error).toBeNull();
 
-      // 4. Accept invitation to become active
-      await acceptInvitation("contractor@spend.local");
+      // 4. The invitee opens the link and becomes active
+      fake.confirm("contractor@spend.local");
       list = await getAuthorizedUsers();
       expect(list.find((u) => u.email === "contractor@spend.local")?.status).toBe("active");
 

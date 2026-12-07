@@ -6,14 +6,16 @@ export function useAuthorizedUsers() {
   return useQuery({
     queryKey: ["authorizedUsers"],
     queryFn: usersApi.getAuthorizedUsers,
+    // A refusal (not a member, not deployed) does not change by asking again.
+    retry: false,
   });
 }
 
 export function useInviteUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ email, role }: { email: string; role?: UserRole }) =>
-      usersApi.inviteUser(email, role),
+    mutationFn: ({ email, role, name }: { email: string; role?: UserRole; name?: string }) =>
+      usersApi.inviteUser(email, role, name),
     onSuccess: (result) => {
       if (!result.error) {
         queryClient.invalidateQueries({ queryKey: ["authorizedUsers"] });
@@ -57,5 +59,11 @@ export function useRemoveUser() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["authorizedUsers"] });
     },
+  });
+}
+
+export function useResendInvitation() {
+  return useMutation({
+    mutationFn: (userIdOrEmail: string) => usersApi.resendInvitation(userIdOrEmail),
   });
 }
