@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
@@ -6,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { AuthContext, type AuthContextType } from "@/test/authContext";
 import { ProfilePage } from "@/features/profile";
-import * as usersApi from "@/features/members/query/users";
 import type { AuthorizedUser } from "@/types";
 
 function createMockAuthContext(overrides: Partial<AuthContextType> = {}): AuthContextType {
@@ -82,7 +82,7 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
   beforeEach(() => {
     cleanup();
     localStorage.clear();
-    usersApi.resetUsersStore(sampleUsers);
+    seedMembers(sampleUsers);
   });
 
   afterEach(() => {

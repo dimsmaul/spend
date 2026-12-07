@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
@@ -7,12 +8,10 @@ import type { User } from "@supabase/supabase-js";
 import { AuthContext, type AuthContextType } from "@/test/authContext";
 import {
   resetBootstrapState,
-  createPermanentAdmin,
 } from "@/features/auth/query/bootstrap";
 import {
   getAuthorizedUsers,
   inviteUser,
-  resetUsersStore,
   type AuthorizedUser,
 } from "@/features/members/query/users";
 import { AppRoutes } from "@/App";
@@ -86,7 +85,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
   beforeEach(() => {
     localStorage.clear();
     resetBootstrapState();
-    resetUsersStore();
+    seedMembers();
   });
 
   afterEach(() => {
@@ -130,7 +129,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       ];
 
       beforeEach(() => {
-        resetUsersStore(rosterFixtures);
+        seedMembers(rosterFixtures);
       });
 
       it("T1-F7-01: getAuthorizedUsers returns all configured active and invited users", async () => {
@@ -208,14 +207,11 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         expect(screen.getByTestId("submit-invite-button")).toBeDefined();
       });
 
-      it("T1-F8-03: inviteUser API dispatches invite and returns new user with status 'invited'", async () => {
+      it("T1-F8-03: inviteUser asks the members function to send the invite", async () => {
+        const fake = seedMembers([]);
         const result = await inviteUser("colleague@spend.local", "member");
         expect(result.error).toBeNull();
-        expect(result.user).toBeDefined();
-        expect(result.user?.email).toBe("colleague@spend.local");
-        expect(result.user?.status).toBe("invited");
-        expect(result.user?.role).toBe("member");
-        expect(result.user?.invitedAt).toBeDefined();
+        expect(fake.calls).toEqual([{ action: "invite", email: "colleague@spend.local", name: "colleague" }]);
       });
 
       it("T1-F8-04: invited user appears immediately in getAuthorizedUsers roster", async () => {
@@ -248,11 +244,11 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         });
       });
 
-      it("T1-F8-06: inviting user with role 'admin' creates user with role 'admin' and status 'invited'", async () => {
+      it("T1-F8-06: inviting user with role 'admin' lists them as an invited admin", async () => {
         const result = await inviteUser("co-admin@spend.local", "admin");
         expect(result.error).toBeNull();
-        expect(result.user?.role).toBe("admin");
-        expect(result.user?.status).toBe("invited");
+        const found = (await getAuthorizedUsers()).find((u) => u.email === "co-admin@spend.local");
+        expect(found).toMatchObject({ role: "admin", status: "invited" });
       });
     });
   });
@@ -265,40 +261,40 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
     // Category 6: Invalid email formats in invitation
     // ------------------------------------------------------------------------
     describe("Category 6: Invalid Email Formats in Invitation", () => {
-      it("T2-C6-01: empty email string returns 'Email wajib diisi'", async () => {
+      it("T2-C6-01: empty email string returns members.emailRequired", async () => {
         const res = await inviteUser("", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/email wajib diisi/i);
+        expect(res.error?.message).toBe("members.emailRequired");
       });
 
-      it("T2-C6-02: whitespace-only email string returns 'Email wajib diisi'", async () => {
+      it("T2-C6-02: whitespace-only email string returns members.emailRequired", async () => {
         const res = await inviteUser("   ", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/email wajib diisi/i);
+        expect(res.error?.message).toBe("members.emailRequired");
       });
 
-      it("T2-C6-03: missing @ symbol ('plainaddress') returns 'Format email tidak valid'", async () => {
+      it("T2-C6-03: missing @ symbol ('plainaddress') returns members.emailInvalid", async () => {
         const res = await inviteUser("plainaddress", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/format email tidak valid/i);
+        expect(res.error?.message).toBe("members.emailInvalid");
       });
 
-      it("T2-C6-04: missing domain ('user@') returns 'Format email tidak valid'", async () => {
+      it("T2-C6-04: missing domain ('user@') returns members.emailInvalid", async () => {
         const res = await inviteUser("user@", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/format email tidak valid/i);
+        expect(res.error?.message).toBe("members.emailInvalid");
       });
 
-      it("T2-C6-05: missing top-level domain ('user@domain') returns 'Format email tidak valid'", async () => {
+      it("T2-C6-05: missing top-level domain ('user@domain') returns members.emailInvalid", async () => {
         const res = await inviteUser("user@domain", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/format email tidak valid/i);
+        expect(res.error?.message).toBe("members.emailInvalid");
       });
 
-      it("T2-C6-06: email containing space ('user name@domain.com') returns 'Format email tidak valid'", async () => {
+      it("T2-C6-06: email containing space ('user name@domain.com') returns members.emailInvalid", async () => {
         const res = await inviteUser("user name@domain.com", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/format email tidak valid/i);
+        expect(res.error?.message).toBe("members.emailInvalid");
       });
 
       it("T2-C6-07: in InviteUserDialog, submit button is disabled when email is empty or invalid", () => {
@@ -324,7 +320,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
     // ------------------------------------------------------------------------
     describe("Category 7: Duplicate Invitation Attempts for Already Active Members", () => {
       beforeEach(() => {
-        resetUsersStore([
+        seedMembers([
           {
             id: "u-active-1",
             name: "Active Member",
@@ -336,29 +332,16 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         ]);
       });
 
-      it("T2-C7-01: inviting an existing active user returns 'Pengguna dengan email ini sudah terdaftar dan aktif'", async () => {
+      it("T2-C7-01: inviting an existing active user is refused by the server as email_taken", async () => {
         const res = await inviteUser("active@spend.local", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/sudah terdaftar dan aktif/i);
+        expect(res.error?.message).toBe("members.errors.email_taken");
       });
 
       it("T2-C7-02: duplicate active check is case-insensitive ('ACTIVE@SPEND.LOCAL')", async () => {
         const res = await inviteUser("ACTIVE@SPEND.LOCAL", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/sudah terdaftar dan aktif/i);
-      });
-
-      it("T2-C7-03: inviting permanent admin email returns active member error", async () => {
-        resetUsersStore(); // Ensure spend_users fallback is loaded cleanly
-        await createPermanentAdmin({
-          name: "Main Admin",
-          email: "main.admin@spend.local",
-          password: "AdminPass2026!",
-        });
-
-        const res = await inviteUser("main.admin@spend.local", "member");
-        expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/sudah terdaftar dan aktif/i);
+        expect(res.error?.message).toBe("members.errors.email_taken");
       });
 
       it("T2-C7-04: InviteUserDialog displays duplicate active user error alert", async () => {
@@ -377,7 +360,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
 
         await waitFor(() => {
           expect(screen.getByTestId("invite-error-message")).toBeDefined();
-          expect(screen.getByTestId("invite-error-message").textContent).toMatch(/sudah terdaftar dan aktif/i);
+          expect(screen.getByTestId("invite-error-message").textContent).toContain("Email itu sudah punya akun.");
         });
       });
 
@@ -395,7 +378,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
     // ------------------------------------------------------------------------
     describe("Category 8: Duplicate Invitation Attempts for Already Pending Invites", () => {
       beforeEach(() => {
-        resetUsersStore([
+        seedMembers([
           {
             id: "u-pending-1",
             name: "Pending Member",
@@ -411,15 +394,13 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
       it("T2-C8-01: inviting an already pending email returns pending confirmation error", async () => {
         const res = await inviteUser("pending@spend.local", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(
-          /undangan untuk email ini sudah dikirim dan sedang menunggu konfirmasi/i
-        );
+        expect(res.error?.message).toBe("members.errors.email_taken");
       });
 
       it("T2-C8-02: pending invite check is case-insensitive ('PENDING@SPEND.LOCAL')", async () => {
         const res = await inviteUser("PENDING@SPEND.LOCAL", "member");
         expect(res.error).toBeDefined();
-        expect(res.error?.message).toMatch(/sedang menunggu konfirmasi/i);
+        expect(res.error?.message).toBe("members.errors.email_taken");
       });
 
       it("T2-C8-03: InviteUserDialog displays pending invite warning alert", async () => {
@@ -438,7 +419,7 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
 
         await waitFor(() => {
           expect(screen.getByTestId("invite-error-message")).toBeDefined();
-          expect(screen.getByTestId("invite-error-message").textContent).toMatch(/sedang menunggu konfirmasi/i);
+          expect(screen.getByTestId("invite-error-message").textContent).toContain("Email itu sudah punya akun.");
         });
       });
 
@@ -449,13 +430,6 @@ describe("Milestone 3: Opaque-Box E2E User Access & Access Control Suite", () =>
         const list = await getAuthorizedUsers();
         const matches = list.filter((u) => u.email === "pending@spend.local");
         expect(matches.length).toBe(1);
-      });
-
-      it("T2-C8-05: pending invite preserves original invitedAt timestamp after rejected duplicate", async () => {
-        await inviteUser("pending@spend.local", "member");
-        const list = await getAuthorizedUsers();
-        const found = list.find((u) => u.email === "pending@spend.local");
-        expect(found?.invitedAt).toBe("2026-11-05T08:00:00.000Z");
       });
     });
   });

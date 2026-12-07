@@ -1,13 +1,13 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { AuthContext, type AuthContextType } from "@/test/authContext";
 import { AppRoutes } from "@/App";
 import { AuthCallbackPage } from "@/features/auth";
-import * as usersApi from "@/features/members/query/users";
 import type { AuthorizedUser } from "@/types";
 
 function createMockAuthContext(overrides: Partial<AuthContextType> = {}): AuthContextType {
@@ -83,7 +83,7 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
   beforeEach(() => {
     cleanup();
     localStorage.clear();
-    usersApi.resetUsersStore(sampleUsers);
+    seedMembers(sampleUsers);
   });
 
   afterEach(() => {
@@ -94,23 +94,26 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
   // SECTION 5: AuthCallbackPage Invitation Token Acceptance
   // =========================================================================
   describe("R4: AuthCallbackPage Invitation Acceptance (src/pages/AuthCallbackPage.tsx)", () => {
-    it("activates invited user when callback receives type=invite and email parameter", async () => {
-      renderWithProviders(
-        <AuthCallbackPage />,
-        { user: null },
-        ["/auth/callback?type=invite&email=budi@spend.local"]
-      );
+    // Supabase confirms the account when the invite link is verified, so the server already lists
+    // the invitee as active: the callback has nothing to write and must go straight on.
+    const callbackRoutes = (
+      <Routes>
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route path="/" element={<div data-testid="home" />} />
+      </Routes>
+    );
 
-      await waitFor(async () => {
-        const users = await usersApi.getAuthorizedUsers();
-        const budi = users.find((u) => u.email === "budi@spend.local");
-        expect(budi?.status).toBe("active");
-      }, { timeout: 3000 });
+    it("goes on to the app when the callback receives type=invite and email parameter", async () => {
+      const fake = seedMembers(sampleUsers);
+      renderWithProviders(callbackRoutes, { user: null }, ["/auth/callback?type=invite&email=budi@spend.local"]);
+      await screen.findByTestId("home", undefined, { timeout: 3000 });
+      expect(fake.calls).toEqual([]);
     });
 
-    it("activates invited user when authenticated session arrives with type=invite", async () => {
+    it("goes on to the app when an authenticated session arrives with type=invite", async () => {
+      const fake = seedMembers(sampleUsers);
       renderWithProviders(
-        <AuthCallbackPage />,
+        callbackRoutes,
         {
           user: {
             id: "usr-3",
@@ -123,12 +126,8 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
         },
         ["/auth/callback?type=invite"]
       );
-
-      await waitFor(async () => {
-        const users = await usersApi.getAuthorizedUsers();
-        const budi = users.find((u) => u.email === "budi@spend.local");
-        expect(budi?.status).toBe("active");
-      }, { timeout: 3000 });
+      await screen.findByTestId("home", undefined, { timeout: 3000 });
+      expect(fake.calls).toEqual([]);
     });
   });
 

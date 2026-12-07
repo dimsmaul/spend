@@ -54,7 +54,7 @@ export function useInviteUserForm({ onOpenChange, onSuccess }: UseInviteUserForm
       });
 
       if (result.error) {
-        setErrorMessage(result.error.message);
+        setErrorMessage(t(result.error.message));
         return;
       }
 
@@ -66,7 +66,7 @@ export function useInviteUserForm({ onOpenChange, onSuccess }: UseInviteUserForm
         handleClose(false);
       }, 900);
     } catch (err: any) {
-      setErrorMessage(err?.message || t("members.inviteFailed"));
+      setErrorMessage(t(err?.message || "members.inviteFailed"));
     }
   };
 

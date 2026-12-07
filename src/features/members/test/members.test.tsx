@@ -1,3 +1,4 @@
+import { seedMembers } from "@/test/fakeMembers";
 import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import React from "react";
 import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
@@ -82,7 +83,7 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
   beforeEach(() => {
     cleanup();
     localStorage.clear();
-    usersApi.resetUsersStore(sampleUsers);
+    seedMembers(sampleUsers);
   });
 
   afterEach(() => {
@@ -100,14 +101,13 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
       expect(users.find((u) => u.email === "budi@spend.local")?.status).toBe("invited");
     });
 
-    it("inviteUser rejects empty or whitespace-only email", async () => {
-      const res1 = await usersApi.inviteUser("");
-      expect(res1.error).not.toBeNull();
-      expect(res1.error?.message).toContain("Email wajib diisi");
-
-      const res2 = await usersApi.inviteUser("   ");
-      expect(res2.error).not.toBeNull();
-      expect(res2.error?.message).toContain("Email wajib diisi");
+    it("inviteUser rejects empty or whitespace-only email without calling the server", async () => {
+      const fake = seedMembers(sampleUsers);
+      for (const email of ["", "   "]) {
+        const res = await usersApi.inviteUser(email);
+        expect(res.error?.message).toBe("members.emailRequired");
+      }
+      expect(fake.calls).toEqual([]);
     });
 
     it("inviteUser rejects malformed email strings", async () => {
@@ -121,44 +121,54 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
 
       for (const email of invalidEmails) {
         const res = await usersApi.inviteUser(email);
-        expect(res.error).not.toBeNull();
-        expect(res.error?.message).toContain("Format email tidak valid");
+        expect(res.error?.message).toBe("members.emailInvalid");
       }
     });
 
-    it("inviteUser rejects inviting an already active member", async () => {
-      const res = await usersApi.inviteUser("dimas@spend.local");
-      expect(res.error).not.toBeNull();
-      expect(res.error?.message).toContain("sudah terdaftar dan aktif");
+    it("inviteUser surfaces the server's email_taken for an active or a pending member", async () => {
+      for (const email of ["dimas@spend.local", "budi@spend.local"]) {
+        const res = await usersApi.inviteUser(email);
+        expect(res.error?.message).toBe("members.errors.email_taken");
+      }
+      expect(await usersApi.getAuthorizedUsers()).toHaveLength(3);
     });
 
-    it("inviteUser rejects inviting a member with an existing pending invitation", async () => {
-      const res = await usersApi.inviteUser("budi@spend.local");
-      expect(res.error).not.toBeNull();
-      expect(res.error?.message).toContain("sedang menunggu konfirmasi");
-    });
-
-    it("inviteUser successfully invites a new user with status 'invited' and custom role", async () => {
-      const res = await usersApi.inviteUser("newadmin@spend.local", "admin");
+    it("inviteUser sends {action, email, name} to the members function and the invitee is listed", async () => {
+      const fake = seedMembers(sampleUsers);
+      const res = await usersApi.inviteUser(" NewAdmin@spend.local ", "admin");
       expect(res.error).toBeNull();
-      expect(res.user).toBeDefined();
-      expect(res.user?.email).toBe("newadmin@spend.local");
-      expect(res.user?.role).toBe("admin");
-      expect(res.user?.status).toBe("invited");
-      expect(res.user?.invitedAt).toBeDefined();
+      expect(fake.invoke.mock.calls[0][0]).toBe("members");
+      expect(fake.calls).toEqual([{ action: "invite", email: "newadmin@spend.local", name: "newadmin" }]);
 
-      const usersAfter = await usersApi.getAuthorizedUsers();
-      expect(usersAfter.length).toBe(4);
-      expect(usersAfter.some((u) => u.email === "newadmin@spend.local")).toBe(true);
+      const added = (await usersApi.getAuthorizedUsers()).find((u) => u.email === "newadmin@spend.local");
+      expect(added).toMatchObject({ status: "invited", role: "admin" });
     });
 
-    it("acceptInvitation transitions user status from 'invited' to 'active'", async () => {
-      const acceptRes = await usersApi.acceptInvitation("budi@spend.local");
-      expect(acceptRes.error).toBeNull();
-      expect(acceptRes.user?.status).toBe("active");
+    it("inviteUser returns the function's error code and adds nobody", async () => {
+      const fake = seedMembers(sampleUsers);
+      fake.failNext(400, "email_not_authorized");
+      const res = await usersApi.inviteUser("someone@spend.local");
+      expect(res.error?.message).toBe("members.errors.email_not_authorized");
+      expect(res.user).toBeUndefined();
+      expect(await usersApi.getAuthorizedUsers()).toHaveLength(3);
+    });
 
-      const users = await usersApi.getAuthorizedUsers();
-      const budi = users.find((u) => u.email === "budi@spend.local");
+    it("a missing function reads as not_deployed; an unknown code as failed", async () => {
+      const fake = seedMembers(sampleUsers);
+      fake.failNext(404, "anything");
+      expect((await usersApi.inviteUser("a@spend.local")).error?.message).toBe("members.errors.not_deployed");
+      // the function itself answers 404 when the account is gone
+      fake.failNext(404, "not_found");
+      expect((await usersApi.resendInvitation("budi@spend.local")).error?.message).toBe("members.errors.not_found");
+      fake.failNext(500, "boom");
+      await expect(usersApi.getAuthorizedUsers()).rejects.toThrow("members.errors.failed");
+    });
+
+    it("an invitee shows as active once the server has their account confirmed", async () => {
+      const fake = seedMembers(sampleUsers);
+      expect((await usersApi.acceptInvitation("budi@spend.local")).error).toBeNull();
+      fake.confirm("budi@spend.local");
+      const budi = (await usersApi.getAuthorizedUsers()).find((u) => u.email === "budi@spend.local");
       expect(budi?.status).toBe("active");
     });
 
@@ -169,6 +179,13 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
       const users = await usersApi.getAuthorizedUsers();
       expect(users.length).toBe(2);
       expect(users.some((u) => u.id === "usr-2")).toBe(false);
+    });
+
+    it("resendInvitation sends {action: resend, id}; the server refuses an accepted one", async () => {
+      const fake = seedMembers(sampleUsers);
+      expect((await usersApi.resendInvitation("budi@spend.local")).error).toBeNull();
+      expect(fake.calls.at(-1)).toEqual({ action: "resend", id: "usr-3" });
+      expect((await usersApi.resendInvitation("usr-2")).error?.message).toBe("members.errors.already_active");
     });
   });
 
@@ -317,7 +334,7 @@ describe("Milestone 2: User Management & Direct Email Invitations", () => {
 
       await waitFor(() => {
         const errorEl = screen.getByTestId("invite-error-message");
-        expect(errorEl.textContent).toContain("sudah terdaftar dan aktif");
+        expect(errorEl.textContent).toContain("Email itu sudah punya akun.");
       });
     });
 
