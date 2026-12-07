@@ -11,6 +11,7 @@ import { useCreateTransactionForm } from "./use-create-transaction-form";
 import { useEditTransactionForm } from "./use-edit-transaction-form";
 import { useScanReceipt } from "./use-scan-receipt";
 import { useConvertTransfer } from "./use-convert-transfer";
+import { useBulkSelect } from "./use-bulk-select";
 import { useRecurringForm } from "@/features/recurring/hooks/use-recurring-form";
 import type { Transaction } from "@/types";
 
@@ -57,6 +58,9 @@ export function useTransactionsPage() {
     viewMode === "calendar" ? ALL_DATES : txFilters.range,
   );
 
+  // Bulk edit acts on what the filters show (all of it, not only the rows loaded so far).
+  const bulk = useBulkSelect(filteredTransactions);
+
   const run = useSingleFlight();
 
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
@@ -89,6 +93,7 @@ export function useTransactionsPage() {
     editForm,
     recurringForm,
     convert,
+    bulk,
     makeRecurring,
     convertToTransfer,
     revertTransfer,

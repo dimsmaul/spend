@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Pencil, Repeat, Target, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { useI18n } from "@/i18n/useI18n";
 import type { Transaction } from "@/types";
@@ -16,6 +17,8 @@ interface TransactionRowProps {
   onMakeRecurring?: (tx: Transaction) => void;
   /** offered on expenses and incomes only */
   onConvertToTransfer?: (tx: Transaction) => void;
+  /** Select mode: a click ticks the row instead of opening it. */
+  selection?: { selected: boolean; onToggle: (id: string, on: boolean) => void };
 }
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({
@@ -26,16 +29,27 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   toWalletName,
   onMakeRecurring,
   onConvertToTransfer,
+  selection,
 }) => {
   const { t } = useI18n();
 
   return (
     <div
       data-testid={`tx-row-${tx.id}`}
-      onClick={() => onEdit(tx)}
+      onClick={() => (selection ? selection.onToggle(tx.id, !selection.selected) : onEdit(tx))}
       className="flex items-center justify-between py-3 px-3 gap-3 cursor-pointer hover:bg-muted/40 transition-colors group"
     >
       <div className="flex items-center gap-3 min-w-0">
+        {selection && (
+          <span onClick={(e) => e.stopPropagation()} className="flex">
+            <Checkbox
+              checked={selection.selected}
+              onCheckedChange={(checked) => selection.onToggle(tx.id, checked === true)}
+              aria-label={t("transactions.bulk.selectRow")}
+              data-testid={`tx-select-${tx.id}`}
+            />
+          </span>
+        )}
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-muted">
           {tx.type === "INCOME" ? (
             <ArrowDownLeft className="h-4 w-4 text-foreground" />
@@ -74,7 +88,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
         <div className="text-right text-sm font-semibold">
           <SignedAmount type={tx.type} amount={tx.amount} currency={tx.currency} />
         </div>
-        <RowActionsMenu
+        {!selection && <RowActionsMenu
           testId={`tx-actions-${tx.id}`}
           actions={[
             { label: t("transactions.editTx"), icon: Pencil, onSelect: () => onEdit(tx), testId: `tx-edit-${tx.id}` },
@@ -94,7 +108,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
               testId: `tx-delete-${tx.id}`,
             },
           ]}
-        />
+        />}
       </div>
     </div>
   );
